@@ -47,7 +47,11 @@ $out = [
   'redirections' => [],
   'comments' => [],
   'seo' => [],
+  'shop' => null,
+  'products' => [],
+  'product_terms' => [],
 ];
+$woo = function_exists('wc_get_product');
 
 // Users: public names only (no email addresses or hashes).
 foreach (get_users(['fields' => ['ID', 'user_login', 'user_nicename', 'display_name']]) as $u) {
@@ -77,7 +81,7 @@ $keep_meta = ['_thumbnail_id', '_wp_page_template', '_elementor_edit_mode', '_el
   'rank_math_title', 'rank_math_description', 'rank_math_focus_keyword', 'rank_math_robots',
   'rank_math_canonical_url', 'rank_math_primary_category', 'rank_math_facebook_image',
   '_yoast_wpseo_title', '_yoast_wpseo_metadesc', '_yoast_wpseo_canonical', '_yoast_wpseo_meta-robots-noindex'];
-$where = "post_type IN ('post','page') AND post_status IN ('publish','draft','pending','future','private')";
+$where = "post_type IN ('post','page'" . ($woo ? ",'product'" : "") . ") AND post_status IN ('publish','draft','pending','future','private')";
 $args = [];
 if ($since !== '') { $where .= " AND post_modified_gmt >= %s"; $args[] = gmdate('Y-m-d H:i:s', strtotime($since)); }
 $sql = "SELECT ID FROM {$p}posts WHERE $where ORDER BY ID";
@@ -107,6 +111,73 @@ foreach ($ids as $id) {
     'permalink' => $post->post_status === 'publish' ? get_permalink($post) : '',
     'terms' => $terms, 'meta' => $meta,
   ];
+}
+
+// WooCommerce products (read through WooCommerce's own getters). Orders and
+// customers are never exported.
+if ($woo) {
+  $money = fn($v) => ($v === '' || $v === null) ? '' : (string) $v;
+  $out['shop'] = [
+    'currency' => get_woocommerce_currency(),
+    'decimals' => (int) wc_get_price_decimals(),
+    'prices_include_tax' => get_option('woocommerce_prices_include_tax') === 'yes',
+    'pages' => [
+      'shop' => (int) wc_get_page_id('shop'), 'cart' => (int) wc_get_page_id('cart'),
+      'checkout' => (int) wc_get_page_id('checkout'), 'myaccount' => (int) wc_get_page_id('myaccount'),
+    ],
+  ];
+  $names = fn($list) => is_wp_error($list) || !is_array($list) ? [] : array_values(array_map('strval', $list));
+  foreach ($ids as $id) {
+    if (get_post_type($id) !== 'product') continue;
+    $pr = wc_get_product($id);
+    if (!$pr) continue;
+    $attrs = [];
+    foreach ($pr->get_attributes() as $a) {
+      if (!is_object($a) || !method_exists($a, 'is_taxonomy')) continue;
+      $opts = $a->is_taxonomy() ? $names(wc_get_product_terms($id, $a->get_name(), ['fields' => 'names'])) : array_map('strval', $a->get_options());
+      $attrs[] = ['name' => wc_attribute_label($a->get_name()), 'options' => $opts, 'variation' => (bool) $a->get_variation()];
+    }
+    $vars = [];
+    if ($pr->is_type('variable')) {
+      foreach ($pr->get_children() as $vid) {
+        $v = wc_get_product($vid);
+        if (!$v) continue;
+        $va = [];
+        foreach ($v->get_attributes() as $k => $val) {
+          $label = $val;
+          if ($val !== '' && taxonomy_exists($k)) { $term = get_term_by('slug', $val, $k); if ($term) $label = $term->name; }
+          $va[] = ['name' => wc_attribute_label($k), 'value' => (string) $label];
+        }
+        $ms = $v->get_manage_stock();
+        $vars[] = [
+          'id' => (int) $vid, 'sku' => $v->get_sku(), 'status' => get_post_status($vid),
+          'price' => $money($v->get_price()), 'regular_price' => $money($v->get_regular_price()), 'sale_price' => $money($v->get_sale_price()),
+          'manage_stock' => $ms === 'parent' ? 'parent' : (bool) $ms, 'stock_quantity' => $v->get_stock_quantity(),
+          'stock_status' => $v->get_stock_status(), 'backorders' => $v->get_backorders(), 'image_id' => (int) $v->get_image_id(),
+          'attributes' => $va,
+        ];
+      }
+    }
+    $out['products'][] = [
+      'id' => (int) $id, 'type' => $pr->get_type(), 'sku' => $pr->get_sku(),
+      'price' => $money($pr->get_price()), 'regular_price' => $money($pr->get_regular_price()), 'sale_price' => $money($pr->get_sale_price()),
+      'manage_stock' => (bool) $pr->get_manage_stock(), 'stock_quantity' => $pr->get_stock_quantity(),
+      'stock_status' => $pr->get_stock_status(), 'backorders' => $pr->get_backorders(),
+      'virtual' => (bool) $pr->get_virtual(), 'downloadable' => (bool) $pr->get_downloadable(),
+      'product_url' => $pr->is_type('external') ? $pr->get_product_url() : '',
+      'gallery_ids' => array_map('intval', $pr->get_gallery_image_ids()),
+      'categories' => $names(wp_get_post_terms($id, 'product_cat', ['fields' => 'names'])),
+      'tags' => $names(wp_get_post_terms($id, 'product_tag', ['fields' => 'names'])),
+      'attributes' => $attrs, 'variations' => $vars,
+    ];
+  }
+  $pcats = get_terms(['taxonomy' => 'product_cat', 'hide_empty' => false]);
+  if (!is_wp_error($pcats)) {
+    foreach ($pcats as $t) {
+      $link = get_term_link($t);
+      $out['product_terms'][] = ['id' => (int) $t->term_id, 'slug' => $t->slug, 'name' => $t->name, 'link' => is_wp_error($link) ? '' : $link];
+    }
+  }
 }
 
 // Attachments (all of them: featured images may hang off any post).

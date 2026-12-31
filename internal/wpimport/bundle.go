@@ -35,6 +35,10 @@ type Bundle struct {
 	Redirections []Redirection `json:"redirections"`
 	Comments     []Comment     `json:"comments"`
 	SEO          PHPMap        `json:"seo"`
+	// Shop, Products and ProductTerms are present when WooCommerce is active.
+	Shop         *WooShop     `json:"shop"`
+	Products     []WooProduct `json:"products"`
+	ProductTerms []WooTerm    `json:"product_terms"`
 }
 
 // SiteInfo holds the site's options.

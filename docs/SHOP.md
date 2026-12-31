@@ -115,7 +115,36 @@ sheaf shop mail SITE test ADDRESS    # send a test message
 sheaf shop mail SITE retry ID        # requeue a failed or expired email
 ```
 
+## Importing from WooCommerce
+
+The WordPress exporter (`sheaf import exporter`) also reads WooCommerce, when it is active, through
+WooCommerce's own functions. It only reads. `sheaf import wp SITE --bundle FILE` then brings the
+products over together with the rest of the site.
+
+- **Products** become ordinary pages with their text, excerpt, pictures and SEO, plus a shop
+  product with price, sale price, SKU, stock, gallery and variants. The old `/product/name/` address
+  redirects to the new page.
+- **Prices:** the sale price becomes the price and the regular price the crossed-out price. If the shop
+  has no currency yet, it takes WooCommerce's. If it already has a different one, products are imported
+  as plain pages and the report says why.
+- **Variable products:** each enabled variation becomes a variant named after its options, for example
+  "Large / Red". Disabled variations are skipped. A variation with no price is imported but not for sale.
+- **Stock:** counted only where WooCommerce counted it, and not when backorders are allowed. Stock
+  that WooCommerce shared across all variations is copied to each one, so check it.
+- **Pages:** the shop, cart and checkout pages are replaced by the built-in ones at the same
+  addresses. The account page redirects home. Product category pages redirect to `/shop/`.
+- **Left as pages only:** external/affiliate and grouped products, and products with no price. The
+  report lists them. Virtual and downloadable products are imported with a note, since the shop ships
+  physical goods.
+- **Not imported:** orders, customers, coupons, reviews, product categories and tags as such (their names
+  are kept on the page's fields), supplier costs and links, and variation pictures.
+- **Re-running:** a product whose WooCommerce data did not change is left alone, so prices and stock you
+  change in sheaf afterwards survive another import. Changed ones are updated.
+
+The import does not open the shop. When you are ready, add shipping rates and a payment method in
+Shop settings and run `sheaf shop enable SITE`. Import the product list with `--dry-run` first
+to read the report.
+
 ## Not included yet
 
-Discount codes, customer accounts, multiple currencies, product categories and search,
-and WooCommerce import.
+Discount codes, customer accounts, multiple currencies, product categories and search.

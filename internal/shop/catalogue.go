@@ -88,6 +88,15 @@ func (p *Product) InStock() bool {
 	return false
 }
 
+// Validate checks a product; EntryID may be left zero.
+func (p *Product) Validate() error {
+	cp := *p
+	if cp.EntryID == 0 {
+		cp.EntryID = 1
+	}
+	return cp.validate()
+}
+
 func validUnitURL(u string) bool {
 	return u == "" || strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")
 }

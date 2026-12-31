@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/marto-karanja/sheaf-cms/internal/content"
+	"github.com/marto-karanja/sheaf-cms/internal/shop"
 	"github.com/marto-karanja/sheaf-cms/internal/site"
 )
 
@@ -31,6 +32,9 @@ type Options struct {
 	// automatically when they hold nothing but shop blocks.
 	PageRedirects map[string]string
 	// DryRun converts everything and writes the report, but stores nothing.
+	// Shop receives WooCommerce prices, stock and variants. Without it,
+	// products become plain pages.
+	Shop   *shop.Service
 	DryRun bool
 	Log    func(format string, args ...any)
 }
@@ -53,8 +57,13 @@ type Report struct {
 	Skipped       []string       `json:"skipped,omitempty"`
 	Posts         []PostReport   `json:"posts_with_notes"`
 	Errors        []string       `json:"errors,omitempty"`
+	// Products counts WooCommerce products by outcome (sold, page only, ...).
+	Products map[string]int `json:"products,omitempty"`
+	Notes    []string       `json:"notes,omitempty"`
 	// OldURLs lists every public URL path the old site had, for the URL check.
 	OldURLs []string `json:"old_urls"`
+	// Variants counts product variants created or updated.
+	Variants int `json:"variants,omitempty"`
 }
 
 // PostReport lists conversion notes for one post.
@@ -82,6 +91,8 @@ type importer struct {
 	siteName   string
 	homePrefix string          // path prefix of the WordPress home URL ("" or "/blog")
 	entryIDs   map[int64]int64 // WordPress post ID -> entry ID
+	woo        map[int64]*WooProduct
+	shopCur    string // currency products are sold in ("" when they are not)
 }
 
 // Run imports a bundle into a site.
@@ -99,7 +110,7 @@ func Run(ctx context.Context, b *Bundle, st *site.Store, opt Options) (*Report, 
 	im := &importer{
 		b: b, st: st, opt: opt, source: "wp:" + strings.TrimPrefix(strings.ToLower(home.Host), "www."),
 		hosts: []string{home.Host}, terms: map[int64]Term{}, media: map[int64]Attachment{},
-		users: map[string]User{}, newPaths: map[string]string{}, entryIDs: map[int64]int64{},
+		users: map[string]User{}, newPaths: map[string]string{}, entryIDs: map[int64]int64{}, woo: map[int64]*WooProduct{},
 		seoSep: b.SEO.String("separator"), siteName: b.Site.Name,
 		homePrefix: strings.TrimSuffix(home.Path, "/"),
 	}
@@ -136,8 +147,10 @@ func Run(ctx context.Context, b *Bundle, st *site.Store, opt Options) (*Report, 
 		{"settings", im.settings},
 		{"terms", im.importTerms},
 		{"media", im.importMedia},
+		{"shop", im.prepareShop},
 		{"entries", im.importEntries},
 		{"redirects", im.importRedirects},
+		{"product categories", im.importProductTerms},
 		{"menus", im.importMenus},
 		{"comments", im.importComments},
 	}
@@ -312,6 +325,10 @@ func (im *importer) importEntries(ctx context.Context) error {
 			im.skip(ctx, p, target, "redirected by option")
 			continue
 		}
+		if target, ok := im.wooPageTarget(p); ok {
+			im.skip(ctx, p, target, "WooCommerce page")
+			continue
+		}
 		if isShopPage(p) {
 			im.skip(ctx, p, "/", "WooCommerce page")
 			continue
@@ -329,6 +346,7 @@ func (im *importer) skip(ctx context.Context, p Post, target, why string) {
 	im.rep.Skipped = append(im.rep.Skipped, fmt.Sprintf("%s %s (%s) -> %s", p.Type, p.Slug, why, target))
 	if p.Status == "publish" {
 		if old := im.path(p.Permalink); old != "" && old != "/" {
+			im.newPaths[old] = target
 			if err := im.redirect(ctx, old, target); err != nil {
 				im.rep.Errors = append(im.rep.Errors, err.Error())
 			}
@@ -470,6 +488,32 @@ func (im *importer) importPost(ctx context.Context, p Post) error {
 	if len(conv.Extra) > 0 {
 		in.Fields["jsonld_extra"] = conv.Extra
 	}
+	// WooCommerce products: commerce data is built now so the hash covers it.
+	wp := im.woo[p.ID]
+	var prod *shop.Product
+	if p.Type == "product" {
+		im.rep.Products = ensureMap(im.rep.Products)
+		if wp == nil {
+			im.rep.Products["page only"]++
+		} else {
+			var pn []string
+			var why string
+			prod, pn, why = im.buildProduct(wp)
+			if why != "" {
+				pn = append(pn, why)
+				in.Fields["woo_not_sold"] = why
+			}
+			if len(wp.Categories) > 0 {
+				in.Fields["woo_categories"] = wp.Categories
+			}
+			if len(wp.Tags) > 0 {
+				in.Fields["woo_tags"] = wp.Tags
+			}
+			if len(pn) > 0 {
+				im.rep.Posts = append(im.rep.Posts, PostReport{ID: p.ID, Slug: p.Slug, Notes: pn})
+			}
+		}
+	}
 	if p.Meta.String("_elementor_edit_mode") == "builder" {
 		in.Fields["elementor"] = true
 		note := "built with Elementor: imported from its saved HTML; rebuild as a landing page"
@@ -488,11 +532,16 @@ func (im *importer) importPost(ctx context.Context, p Post) error {
 	// posts that did not change on the old site.
 	h := sha256.New()
 	enc := json.NewEncoder(h)
-	_ = enc.Encode([]any{p, convVersion})
+	if wp != nil {
+		_ = enc.Encode([]any{p, wp, im.shopCur, convVersion})
+	} else {
+		_ = enc.Encode([]any{p, convVersion})
+	}
 	in.Hash = hex.EncodeToString(h.Sum(nil))
 
 	if im.opt.DryRun {
 		im.rep.Entries["converted"]++
+		im.countProduct(prod, wp)
 		return nil
 	}
 	res, err := im.st.ImportEntry(ctx, in, im.opt.Actor)
@@ -501,6 +550,9 @@ func (im *importer) importPost(ctx context.Context, p Post) error {
 	}
 	im.rep.Entries[res.Action]++
 	im.entryIDs[p.ID] = res.ID
+	if err := im.applyProduct(ctx, res, prod, wp); err != nil {
+		return err
+	}
 	if p.CommentStatus == "closed" && res.Action != "unchanged" {
 		if err := im.st.SetCommentsOpen(ctx, res.ID, false, im.opt.Actor); err != nil {
 			return err
@@ -675,6 +727,9 @@ func (im *importer) collectOldURLs() {
 		if t.Count > 0 {
 			add(im.path(t.Link))
 		}
+	}
+	for _, t := range im.b.ProductTerms {
+		add(im.path(t.Link))
 	}
 	for _, a := range im.b.Attachments {
 		if p := im.path(a.URL); strings.HasPrefix(p, "/wp-content/uploads/") {

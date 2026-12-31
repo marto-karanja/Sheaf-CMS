@@ -66,7 +66,7 @@ func cmdImportWP(ctx context.Context, reg *tenant.Registry, args []string) error
 	if err != nil {
 		return err
 	}
-	opt := wpimport.Options{DryRun: *dry, PageRedirects: map[string]string{},
+	opt := wpimport.Options{DryRun: *dry, Shop: st.Shop, PageRedirects: map[string]string{},
 		Log: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }}
 	for _, pr := range pageRedirects {
 		slug, to, ok := strings.Cut(pr, "=")

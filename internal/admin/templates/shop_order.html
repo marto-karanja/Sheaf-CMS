@@ -30,6 +30,13 @@
     <tbody>{{range $o.Payments}}<tr><td>{{.Provider}}</td><td>{{money .Amount .Currency}}</td><td>{{.State}}</td><td class="mono small break">{{.Ref}}</td><td class="muted small">{{ago .UpdatedAt}}</td></tr>{{end}}</tbody></table>
     {{- else}}<p class="muted">No payment started yet.</p>{{end}}
   </section>
+  {{- if .D.Emails}}
+  <section class="panel">
+    <h2>Emails</h2>
+    <ul class="mini">{{range .D.Emails}}<li>{{.Subject}} <span class="muted small">· {{.To}} · {{.State}}{{if .SentAt.IsZero}}{{else}} {{ago .SentAt}}{{end}}</span>{{with .LastError}}<div class="small muted">{{trunc 100 .}}</div>{{end}}
+      {{- if or (eq .State "failed") (eq .State "expired")}} <form method="post" action="{{$.Base}}/shop/emails/{{.ID}}/retry" class="inline">{{template "csrf" $}}<input type="hidden" name="order" value="{{$o.ID}}"><button class="link small">Retry</button></form>{{end}}</li>{{end}}</ul>
+  </section>
+  {{- end}}
   <section class="panel">
     <h2>History</h2>
     <ul class="mini">{{range .D.History}}<li><strong>{{.To}}</strong>{{with .From}} <span class="muted small">from {{.}}</span>{{end}} <span class="muted small">· {{$.Actor .Actor}} · {{ago .At}}</span>{{with .Note}}<div class="small">{{.}}</div>{{end}}</li>{{end}}</ul>

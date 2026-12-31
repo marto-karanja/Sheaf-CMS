@@ -64,6 +64,7 @@ func (a *Admin) shopOrder(q *req) error {
 	for _, it := range o.Items {
 		cost += it.SupplierCost * int64(it.Qty)
 	}
+	emails, _ := q.site.Shop.Emails(q.ctx, o.ID)
 	moves := map[string]bool{}
 	for _, to := range orderStatuses {
 		moves[string(to)] = shop.CanMove(o.Status, to)
@@ -71,6 +72,7 @@ func (a *Admin) shopOrder(q *req) error {
 	return a.render(q, "shop_order", "Order #"+strconv.FormatInt(o.Number, 10), "orders", map[string]any{
 		"O": o, "History": hist, "Moves": moves, "Cost": cost, "Margin": o.Subtotal - cost,
 		"CostKnown": cost > 0,
+		"Emails":    emails,
 	})
 }
 
@@ -259,6 +261,7 @@ func (a *Admin) shopSettings(q *req) error {
 	for i := 0; i < 2; i++ {
 		rates = append(rates, rate{})
 	}
+	recent, _ := q.site.Shop.RecentEmails(q.ctx, 10)
 	var kinds []*shop.Kind
 	for _, k := range shop.Kinds() {
 		if k.DevOnly && !q.site.Shop.AllowTest {
@@ -268,6 +271,7 @@ func (a *Admin) shopSettings(q *req) error {
 	}
 	return a.render(q, "shop_settings", "Shop settings", "shopsettings", map[string]any{
 		"Cfg": cfg, "TaxPercent": strconv.FormatFloat(float64(cfg.TaxBP)/100, 'f', -1, 64), "Rates": rates,
+		"MailOn": q.site.Shop.Mailer != nil, "Emails": recent, "UserEmail": q.user.Email,
 		"Providers": provs, "Kinds": kinds, "Enabled": q.site.Store.Settings().ShopEnabled,
 		"SecretKey": q.site.Shop.Sealer != nil,
 	})
@@ -275,7 +279,8 @@ func (a *Admin) shopSettings(q *req) error {
 
 func (a *Admin) shopSettingsSave(q *req) error {
 	f := q.r.FormValue
-	cfg := shop.Config{Currency: f("currency"), TaxName: strings.TrimSpace(f("tax_name"))}
+	cfg := shop.Config{Currency: f("currency"), TaxName: strings.TrimSpace(f("tax_name")),
+		NotifyEmail: f("notify_email"), ReplyTo: f("reply_to")}
 	if cfg.Currency == "" {
 		cfg.Currency = "USD"
 	}
@@ -350,4 +355,26 @@ func (a *Admin) shopProviderRemove(q *req) error {
 		return shopErr(err)
 	}
 	return q.back(q.base()+"/shop/settings#providers", "Payment method removed: "+id)
+}
+
+// ---------- order emails ----------
+
+func (a *Admin) shopEmailRetry(q *req) error {
+	if err := q.site.Shop.RetryEmail(q.ctx, q.pathInt("mid")); err != nil {
+		return shopErr(err)
+	}
+	to := q.base() + "/shop/settings#mail"
+	if oid := q.formInt("order"); oid > 0 {
+		to = q.base() + "/shop/orders/" + strconv.FormatInt(oid, 10)
+	}
+	return q.back(to, "Queued again. It is sent within a minute.")
+}
+
+// shopTestMail sends a test message to the signed-in person, so the mail
+// settings can be checked without placing an order.
+func (a *Admin) shopTestMail(q *req) error {
+	if err := q.site.Shop.SendTest(q.ctx, q.user.Email); err != nil {
+		return q.back(q.base()+"/shop/settings#mail", "The test email failed: "+err.Error())
+	}
+	return q.back(q.base()+"/shop/settings#mail", "Test email sent to "+q.user.Email)
 }

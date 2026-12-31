@@ -39,6 +39,10 @@ const shopUsage = `Usage:
   sheaf shop order cancel|refund SITE NUMBER [--note TEXT]
   sheaf shop reconcile SITE [--expire 168h]
       Ask providers about open payments and cancel orders unpaid for too long.
+  sheaf shop mail SITE [status|send|test ADDRESS|retry ID]
+      Order emails: list recent ones, send what is due now, send a test message, or retry a failed one.
+      Mail goes out through SHEAF_SMTP_HOST, SHEAF_SMTP_PORT, SHEAF_SMTP_USER, SHEAF_SMTP_PASS,
+      SHEAF_SMTP_FROM and SHEAF_SMTP_SECURITY (starttls, tls or none).
 
 Amounts are in the currency's smallest unit (1500 = KES 15.00).
 Payment secrets are stored encrypted with SHEAF_SECRET_KEY (openssl rand -hex 32).
@@ -132,6 +136,8 @@ func cmdShop(ctx context.Context, reg *tenant.Registry, args []string) error {
 		}
 		fmt.Printf("checked %d open payments, %d errors, %d unpaid orders cancelled\n", r.Checked, r.Errors, r.Expired)
 		return nil
+	case "mail":
+		return cmdShopMail(ctx, reg, args[1:])
 	}
 	return fmt.Errorf("unknown shop command %q\n%s", args[0], shopUsage)
 }
@@ -399,4 +405,60 @@ func cmdShopProduct(ctx context.Context, reg *tenant.Registry, args []string) er
 		return nil
 	}
 	return fmt.Errorf("unknown product command %q", args[0])
+}
+
+func cmdShopMail(ctx context.Context, reg *tenant.Registry, args []string) error {
+	st, err := siteArg(reg, args)
+	if err != nil {
+		return err
+	}
+	sub := "status"
+	if len(args) > 1 {
+		sub = args[1]
+	}
+	if sub != "status" && reg.Mailer == nil {
+		return fmt.Errorf("no mail server configured: set SHEAF_SMTP_HOST and SHEAF_SMTP_FROM")
+	}
+	switch sub {
+	case "status":
+		if reg.Mailer == nil {
+			fmt.Println("mail server: not configured (set SHEAF_SMTP_HOST and SHEAF_SMTP_FROM); emails stay queued")
+		}
+		list, err := st.Shop.RecentEmails(ctx, 30)
+		if err != nil {
+			return err
+		}
+		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, "ID\tORDER\tKIND\tTO\tSTATE\tTRIES\tERROR")
+		for _, e := range list {
+			fmt.Fprintf(tw, "%d\t%d\t%s\t%s\t%s\t%d\t%s\n", e.ID, e.OrderID, e.Kind, e.To, e.State, e.Attempts, e.LastError)
+		}
+		return tw.Flush()
+	case "send":
+		sent, failed, err := st.Shop.FlushEmails(ctx, 200)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("sent %d, failed for good %d\n", sent, failed)
+		return nil
+	case "test":
+		if len(args) < 3 {
+			return fmt.Errorf("usage: sheaf shop mail SITE test ADDRESS")
+		}
+		if err := st.Shop.SendTest(ctx, args[2]); err != nil {
+			return err
+		}
+		fmt.Println("test email sent to", args[2])
+		return nil
+	case "retry":
+		if len(args) < 3 {
+			return fmt.Errorf("usage: sheaf shop mail SITE retry ID")
+		}
+		id, err := strconv.ParseInt(args[2], 10, 64)
+		if err != nil {
+			return fmt.Errorf("bad id %q", args[2])
+		}
+		return st.Shop.RetryEmail(ctx, id)
+	}
+	return fmt.Errorf("unknown mail command %q", sub)
 }

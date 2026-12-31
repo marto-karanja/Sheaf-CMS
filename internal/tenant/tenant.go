@@ -20,6 +20,7 @@ import (
 
 	"github.com/marto-karanja/sheaf-cms/internal/content"
 	"github.com/marto-karanja/sheaf-cms/internal/db"
+	"github.com/marto-karanja/sheaf-cms/internal/mailer"
 	"github.com/marto-karanja/sheaf-cms/internal/shop"
 	"github.com/marto-karanja/sheaf-cms/internal/site"
 	"github.com/marto-karanja/sheaf-cms/internal/theme"
@@ -69,6 +70,8 @@ type Registry struct {
 	Sealer *shop.Sealer
 	// AllowTestPayments permits the development-only test provider.
 	AllowTestPayments bool
+	// Mailer sends shop emails (SHEAF_SMTP_*); nil when no mail server is set.
+	Mailer mailer.Sender
 
 	control *db.Pair
 	mu      sync.RWMutex
@@ -96,8 +99,17 @@ func Open(dataDir, themesDir string) (*Registry, error) {
 		p.Close()
 		return nil, err
 	}
+	var mail mailer.Sender
+	smtp, err := mailer.FromEnv()
+	if err != nil {
+		p.Close()
+		return nil, err
+	}
+	if smtp != nil {
+		mail = smtp
+	}
 	r := &Registry{DataDir: dataDir, ThemesDir: themesDir, GenTTL: time.Second, control: p,
-		Sealer: sealer, AllowTestPayments: os.Getenv("SHEAF_ALLOW_TEST_PAYMENTS") == "1",
+		Sealer: sealer, AllowTestPayments: os.Getenv("SHEAF_ALLOW_TEST_PAYMENTS") == "1", Mailer: mail,
 		sites: map[string]*Site{}, hosts: map[string]*Site{}}
 	if err := r.load(context.Background()); err != nil {
 		r.Close()
@@ -152,6 +164,14 @@ func (r *Registry) openSite(ctx context.Context, name, themeName string) (*Site,
 	s := &Site{Name: name, Dir: dir, Store: st, reg: r}
 	s.Shop = shop.New(name, st.DB(), r.Sealer)
 	s.Shop.AllowTest = r.AllowTestPayments
+	s.Shop.Mailer = r.Mailer
+	s.Shop.Identity = func() (string, string) {
+		base := ""
+		if s.PrimaryDomain != "" {
+			base = "https://" + s.PrimaryDomain
+		}
+		return s.Store.Settings().Title, base
+	}
 	if err := r.attachTheme(s, themeName); err != nil {
 		st.Close()
 		return nil, err

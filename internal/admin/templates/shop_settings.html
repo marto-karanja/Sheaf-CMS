@@ -26,8 +26,27 @@
       <p class="muted small">Clear a name to remove a row. Save to add more empty rows.</p>
     </section>
   </div>
+  <section class="panel stack" id="mail">
+    <h2>Order emails</h2>
+    {{- if .D.MailOn}}<p class="muted small">Customers get an email when an order is placed (if they must pay by hand), paid, shipped, cancelled or refunded.</p>
+    {{- else}}<p class="flash">No mail server is set up, so order emails wait in a queue and are dropped after two days. Set <code>SHEAF_SMTP_HOST</code> and <code>SHEAF_SMTP_FROM</code> (and usually <code>SHEAF_SMTP_USER</code>, <code>SHEAF_SMTP_PASS</code>) on the server.</p>{{end}}
+    <label class="field"><span>Send me an email for each paid order (optional)</span><input name="notify_email" type="email" value="{{.D.Cfg.NotifyEmail}}" placeholder="you@example.com"><small class="muted">It lists the items with your supplier links, so you can order them.</small></label>
+    <label class="field"><span>Customer replies go to (optional)</span><input name="reply_to" type="email" value="{{.D.Cfg.ReplyTo}}" placeholder="support@example.com"></label>
+  </section>
   <p><button class="btn btn--primary">Save shop settings</button></p>
 </form>
+
+{{- if .D.MailOn}}
+<section class="panel">
+  <h2>Email check</h2>
+  <form method="post" action="{{.Base}}/shop/settings/testmail" class="inline">{{template "csrf" .}}<button class="btn">Send a test email to {{.D.UserEmail}}</button></form>
+  {{- if .D.Emails}}
+  <table class="table"><thead><tr><th>Order</th><th>Email</th><th>To</th><th>State</th><th></th></tr></thead>
+  <tbody>{{range .D.Emails}}<tr><td><a href="{{$.Base}}/shop/orders/{{.OrderID}}">{{.OrderID}}</a></td><td>{{.Kind}}</td><td class="small">{{.To}}</td><td>{{.State}}{{if .LastError}}<div class="muted small">{{trunc 80 .LastError}}</div>{{end}}</td>
+    <td>{{if or (eq .State "failed") (eq .State "expired")}}<form method="post" action="{{$.Base}}/shop/emails/{{.ID}}/retry" class="inline">{{template "csrf" $}}<button class="link small">Retry</button></form>{{end}}</td></tr>{{end}}</tbody></table>
+  {{- end}}
+</section>
+{{- end}}
 
 <section class="panel" id="providers">
   <h2>Payment methods</h2>

@@ -78,6 +78,7 @@ func (s *Service) StartPayment(ctx context.Context, orderID int64, provider stri
 	if err := s.setPayment(ctx, payID, res.Ref, state, res.Instructions, res.RedirectURL); err != nil {
 		return nil, err
 	}
+	s.fire(ctx, o.ID, "payment_started")
 	return s.payment(ctx, payID)
 }
 

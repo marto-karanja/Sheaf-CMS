@@ -2,12 +2,14 @@ package admin_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/marto-karanja/sheaf-cms/internal/mailer"
 	"github.com/marto-karanja/sheaf-cms/internal/shop"
 )
 
@@ -160,4 +162,71 @@ func TestShopAdmin(t *testing.T) {
 	// CSRF is enforced on the new forms.
 	bad := &client{e: e, cookie: o.cookie}
 	expect(t, bad.post(b+"settings", url.Values{"currency": {"EUR"}}), http.StatusForbidden, "post without a CSRF token")
+}
+
+func TestShopAdminEmails(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	e.user("o@example.com", "Olive", true)
+	o := e.login("o@example.com")
+	b := "/admin/s/demo/shop/"
+	expect(t, o.post(b+"settings", url.Values{"enabled": {"1"}, "currency": {"USD"}, "notify_email": {"boss@example.com"}, "reply_to": {"help@example.com"}}), http.StatusSeeOther, "save")
+	cfg, _ := e.st.Shop.Config(ctx)
+	if cfg.NotifyEmail != "boss@example.com" || cfg.ReplyTo != "help@example.com" {
+		t.Fatalf("%+v", cfg)
+	}
+	expect(t, o.post(b+"settings", url.Values{"currency": {"USD"}, "notify_email": {"nope"}}), http.StatusBadRequest, "bad address")
+	if page := o.get(b + "settings").Body.String(); !strings.Contains(page, "No mail server is set up") {
+		t.Error("settings page does not say mail is off")
+	}
+	if page := o.get(b + "settings/testmail").Code; page != http.StatusMethodNotAllowed {
+		t.Errorf("GET test mail = %d", page)
+	}
+	// With no mail server the test reports why, as a message on the page.
+	w := o.post(b+"settings/testmail", url.Values{})
+	expect(t, w, http.StatusSeeOther, "test mail without server")
+	if loc := w.Header().Get("Location"); !strings.Contains(loc, "msg=") || !strings.Contains(loc, "failed") {
+		t.Errorf("no failure message: %s", loc)
+	}
+
+	// With a mailer, orders queue and send; the order page lists the emails and failed ones can be retried.
+	if err := e.st.Shop.SaveProvider(ctx, shop.ProviderConfig{ID: "bank", Kind: "manual", Label: "Bank", Enabled: true, Config: map[string]string{"instructions": "pay"}}); err != nil {
+		t.Fatal(err)
+	}
+	ord, err := e.st.Shop.CreateOrder(ctx, shop.NewOrder{Currency: "USD", Email: "buyer@example.com", Name: "Buyer", Address: shop.Address{Country: "KE"},
+		Items: []shop.NewItem{{Name: "Shirt", Qty: 1, UnitPrice: 1000}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.Shop.StartPayment(ctx, ord.ID, "bank", shop.Links{Base: "https://demo.test"}); err != nil {
+		t.Fatal(err)
+	}
+	page := o.get(b + "orders/" + strconv.FormatInt(ord.ID, 10)).Body.String()
+	if !strings.Contains(page, "We received your order") || !strings.Contains(page, "queued") {
+		t.Fatal("order page does not list the queued email")
+	}
+	mem := &mailer.Memory{Fail: &mailer.PermanentError{Err: errors.New("550 refused")}}
+	e.st.Shop.Mailer = mem
+	e.st.Shop.FlushEmails(ctx, 10)
+	list, _ := e.st.Shop.Emails(ctx, ord.ID)
+	if len(list) != 1 || list[0].State != "failed" {
+		t.Fatalf("%+v", list)
+	}
+	page = o.get(b + "orders/" + strconv.FormatInt(ord.ID, 10)).Body.String()
+	if !strings.Contains(page, "/retry") || !strings.Contains(page, "550 refused") {
+		t.Error("failed email has no retry button or error")
+	}
+	mem.Fail = nil
+	expect(t, o.post(b+"emails/"+strconv.FormatInt(list[0].ID, 10)+"/retry", url.Values{"order": {strconv.FormatInt(ord.ID, 10)}}), http.StatusSeeOther, "retry")
+	e.st.Shop.FlushEmails(ctx, 10)
+	if len(mem.Sent()) != 1 {
+		t.Fatalf("retried email not sent: %v", mem.Sent())
+	}
+	expect(t, o.post(b+"settings/testmail", url.Values{}), http.StatusSeeOther, "test mail")
+	if len(mem.Sent()) != 2 || mem.Sent()[1].To != "o@example.com" {
+		t.Fatalf("test mail not sent to the signed-in user: %v", mem.Sent())
+	}
+	if page := o.get(b + "settings").Body.String(); !strings.Contains(page, "Send a test email to o@example.com") {
+		t.Error("settings page lacks the test button")
+	}
 }

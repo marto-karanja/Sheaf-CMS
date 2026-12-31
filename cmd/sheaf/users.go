@@ -31,6 +31,11 @@ func scheduler(ctx context.Context, reg *tenant.Registry, _ *web.Server, log *sl
 			if err := s.Store.FlushNotFound(ctx); err != nil {
 				log.Warn("404 flush failed", "site", s.Name, "err", err)
 			}
+			if sent, failed, err := s.Shop.FlushEmails(ctx, 50); err != nil {
+				log.Warn("shop email flush failed", "site", s.Name, "err", err)
+			} else if sent+failed > 0 {
+				log.Info("shop emails", "site", s.Name, "sent", sent, "failed", failed)
+			}
 		}
 		select {
 		case <-ctx.Done():

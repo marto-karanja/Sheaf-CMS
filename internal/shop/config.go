@@ -23,6 +23,10 @@ type Config struct {
 	TaxBP    int            `json:"tax_bp,omitempty"`
 	TaxName  string         `json:"tax_name,omitempty"`
 	Shipping []ShippingRate `json:"shipping"`
+	// NotifyEmail gets a message for every paid order, with the supplier links.
+	NotifyEmail string `json:"notify_email,omitempty"`
+	// ReplyTo is where customers' replies to order emails go.
+	ReplyTo string `json:"reply_to,omitempty"`
 }
 
 // Validate checks a configuration.
@@ -33,6 +37,13 @@ func (c *Config) Validate() error {
 	}
 	if c.TaxBP < 0 || c.TaxBP > 10000 {
 		return invalid("the tax rate must be between 0 and 10000 basis points")
+	}
+	c.NotifyEmail, c.ReplyTo = strings.TrimSpace(c.NotifyEmail), strings.TrimSpace(c.ReplyTo)
+	if c.NotifyEmail != "" && !validEmail(c.NotifyEmail) {
+		return invalid("the order notification address is not an email address")
+	}
+	if c.ReplyTo != "" && !validEmail(c.ReplyTo) {
+		return invalid("the reply-to address is not an email address")
 	}
 	if len(c.Shipping) > 50 {
 		return invalid("too many shipping rates")

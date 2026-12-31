@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/marto-karanja/sheaf-cms/internal/db"
+	"github.com/marto-karanja/sheaf-cms/internal/mailer"
 )
 
 // Service runs one site's shop.
@@ -25,12 +26,19 @@ type Service struct {
 	Sealer    *Sealer
 	Env       Env
 	// OnOrder is called after an order changes ("created", "paid", "ordered",
-	// "shipped", "delivered", "cancelled", "refunded"). Emails hang off this.
+	// "payment_started", "shipped", "delivered", "cancelled", "refunded"). Order
+	// emails are queued before it is called.
 	OnOrder func(ctx context.Context, o *Order, event string)
+	// Mailer sends order emails; nil keeps them queued until one is set.
+	Mailer mailer.Sender
+	// Identity names the store and gives its public address (https://example.com)
+	// for the links in emails.
+	Identity func() (name, base string)
 
-	db    *db.Pair
-	mu    sync.Mutex
-	cache map[string]Provider
+	db     *db.Pair
+	mu     sync.Mutex
+	mailMu sync.Mutex
+	cache  map[string]Provider
 }
 
 // New returns the shop of one site. p is the site's database.
@@ -59,10 +67,13 @@ func (s *Service) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 }
 
 func (s *Service) fire(ctx context.Context, orderID int64, event string) {
-	if s.OnOrder == nil {
+	o, err := s.GetOrder(ctx, orderID)
+	if err != nil {
 		return
 	}
-	if o, err := s.GetOrder(ctx, orderID); err == nil {
+	s.queueEmails(ctx, o, event)
+	s.kickEmails()
+	if s.OnOrder != nil {
 		s.OnOrder(ctx, o, event)
 	}
 }

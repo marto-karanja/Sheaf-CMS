@@ -90,6 +90,8 @@ func (a *Admin) routes() {
 	s("POST /admin/s/{site}/shop/settings", auth.CapSettings, a.shopSettingsSave)
 	s("POST /admin/s/{site}/shop/providers", auth.CapSettings, a.shopProviderSave)
 	s("POST /admin/s/{site}/shop/providers/remove", auth.CapSettings, a.shopProviderRemove)
+	s("POST /admin/s/{site}/shop/emails/{mid}/retry", auth.CapSettings, a.shopEmailRetry)
+	s("POST /admin/s/{site}/shop/settings/testmail", auth.CapSettings, a.shopTestMail)
 
 	s("GET /admin/s/{site}/people", auth.CapMembers, a.people)
 	s("POST /admin/s/{site}/people/invite", auth.CapMembers, a.peopleInvite)

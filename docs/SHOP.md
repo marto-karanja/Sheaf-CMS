@@ -57,7 +57,65 @@ because orders hold customer addresses and products hold supplier costs.
 - **Payment methods** are saved from the settings screen. Secrets are never shown again;
   leave a secret blank to keep the saved one. Methods with secrets need `SHEAF_SECRET_KEY`.
 
+## Order emails
+
+Customers and the shop owner get plain emails (text plus a simple HTML version) as an order moves.
+
+| Email | Sent to | When |
+|---|---|---|
+| Order received | customer | the order is placed and the payment has offline instructions (bank transfer, cash) |
+| Payment received | customer | the order is paid |
+| Order shipped | customer | you mark it shipped; includes the carrier and tracking number |
+| Order cancelled | customer | the order is cancelled |
+| Order refunded | customer | the order is refunded |
+| New paid order | you | the order is paid, only if *Notify email* is set |
+
+Each kind is sent at most once per order. Customer text is escaped, so a hostile name or note
+cannot inject markup or extra mail headers.
+
+### Setting it up
+
+Sheaf sends through any SMTP server. Set these environment variables for the `sheaf` process
+and restart it:
+
+| Variable | Meaning |
+|---|---|
+| `SHEAF_SMTP_HOST` | server name. Leave unset to turn sending off |
+| `SHEAF_SMTP_PORT` | default 587 for `starttls`, 465 for `tls`, 25 for `none` |
+| `SHEAF_SMTP_USER`, `SHEAF_SMTP_PASS` | login, if the server needs one |
+| `SHEAF_SMTP_FROM` | the sender address, for example `shop@example.com` |
+| `SHEAF_SMTP_SECURITY` | `starttls` (default), `tls` or `none` |
+
+A password is refused over an unencrypted connection to any host except localhost. Use an
+address on your own domain for `SHEAF_SMTP_FROM` and set up SPF and DKIM for it, or mail will
+often land in spam.
+
+In **Shop settings**, *Order emails* has two optional fields: *Notify email* (where the
+"new paid order" message goes) and *Reply-to* (where customers' replies go). *Email check* sends a
+test message to an address you type, so you can confirm delivery before opening the shop.
+
+### How delivery works
+
+Emails are saved with the order and sent by a background worker every 30 seconds, so a slow or
+broken mail server never delays a checkout and nothing is lost if Sheaf restarts. Without
+`SHEAF_SMTP_HOST` they simply wait in the queue.
+
+- A temporary failure is retried after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours. After
+  six attempts the email is marked *failed*.
+- A permanent refusal (for example, the server rejects the recipient) fails at once.
+- An email still unsent after 48 hours is marked *expired* rather than sent late.
+- An order page lists its emails and their state. Failed and expired ones have a *Retry* button.
+
+From the command line:
+
+```
+sheaf shop mail SITE status          # recent emails and their state
+sheaf shop mail SITE send            # send what is due now
+sheaf shop mail SITE test ADDRESS    # send a test message
+sheaf shop mail SITE retry ID        # requeue a failed or expired email
+```
+
 ## Not included yet
 
 Discount codes, customer accounts, multiple currencies, product categories and search,
-order emails, and WooCommerce import.
+and WooCommerce import.

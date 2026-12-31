@@ -1,0 +1,59 @@
+{{define "main"}}
+<div class="shop">
+  <h1>Checkout</h1>
+  {{- with .Shop.Checkout}}
+  {{- if .Errors}}<div class="shop-alert" role="alert"><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+  <div class="checkout">
+    <form method="post" action="{{.Action}}" class="checkout__form">
+      <h2>Contact</h2>
+      <label>Email <input type="email" name="email" value="{{.Form.Email}}" required autocomplete="email"></label>
+      <label>Phone <input type="tel" name="phone" value="{{.Form.Phone}}" autocomplete="tel"></label>
+      <h2>Delivery</h2>
+      <label>Full name <input type="text" name="name" value="{{.Form.Name}}" required autocomplete="name"></label>
+      <label>Address <input type="text" name="line1" value="{{.Form.Line1}}" required autocomplete="address-line1"></label>
+      <label>Apartment, suite, etc. <input type="text" name="line2" value="{{.Form.Line2}}" autocomplete="address-line2"></label>
+      <label>City <input type="text" name="city" value="{{.Form.City}}" required autocomplete="address-level2"></label>
+      <label>Region <input type="text" name="region" value="{{.Form.Region}}" autocomplete="address-level1"></label>
+      <label>Postcode <input type="text" name="postcode" value="{{.Form.Postcode}}" autocomplete="postal-code"></label>
+      {{- if .CountryFree}}
+      <label>Country code (for example KE) <input type="text" name="country" value="{{.Form.Country}}" required minlength="2" maxlength="2" pattern="[A-Za-z]{2}" autocomplete="country"></label>
+      {{- else}}
+      <label>Country
+        <select name="country" required autocomplete="country">
+          <option value="">Choose…</option>
+          {{- range .Countries}}<option value="{{.Code}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+      </label>
+      {{- end}}
+      <p><button class="btn btn--secondary" type="submit" name="action" value="recalc" formnovalidate>Update shipping</button></p>
+      <label>Order notes <textarea name="note" rows="3">{{.Form.Note}}</textarea></label>
+      <h2>Payment</h2>
+      {{- if .Providers}}
+      <fieldset class="providers">
+        <legend class="visually-hidden">Payment method</legend>
+        {{- range .Providers}}
+        <label class="provider"><input type="radio" name="provider" value="{{.ID}}"{{if .Selected}} checked{{end}} required> {{.Label}}</label>
+        {{- end}}
+      </fieldset>
+      <p><button class="btn btn--primary" type="submit" name="action" value="place">Place order</button></p>
+      {{- else}}
+      <p class="shop-alert">No payment method is available for this order yet.</p>
+      {{- end}}
+    </form>
+    {{- with .Cart}}
+    <aside class="checkout__summary" aria-label="Order summary">
+      <h2>Your order</h2>
+      <ul>{{range .Rows}}<li>{{.Qty}} × {{.Name}}{{with .Variant}} ({{.}}){{end}} <span>{{.Total}}</span></li>{{end}}</ul>
+      <dl class="totals">
+        <dt>Subtotal</dt><dd>{{.Subtotal}}</dd>
+        {{- if .HasTax}}<dt>{{.TaxName}}</dt><dd>{{.Tax}}</dd>{{end}}
+        <dt>Shipping{{with .ShippingName}} ({{.}}){{end}}</dt><dd>{{if .Shipping}}{{.Shipping}}{{else}}Choose a country{{end}}</dd>
+        <dt>Total</dt><dd><strong>{{.Total}}</strong></dd>
+      </dl>
+      <p><a href="/cart/">Edit cart</a></p>
+    </aside>
+    {{- end}}
+  </div>
+  {{- end}}
+</div>
+{{end}}

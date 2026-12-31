@@ -1,0 +1,39 @@
+{{define "main"}}
+<div class="shop">
+  <h1>Your cart</h1>
+  {{- with .Shop}}
+  {{- with .Notice}}<p class="shop-alert" role="alert">{{.}}</p>{{end}}
+  {{- with .Cart}}
+  {{- range .Problems}}<p class="shop-alert" role="alert">{{.}}</p>{{end}}
+  {{- if .Empty}}
+  <p>Your cart is empty.</p>
+  <p><a class="btn btn--primary" href="/shop/">Continue shopping</a></p>
+  {{- else}}
+  <form method="post" action="{{.UpdateAction}}">
+    <table class="cart">
+      <thead><tr><th scope="col">Product</th><th scope="col">Price</th><th scope="col">Quantity</th><th scope="col">Total</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr{{if .Problem}} class="has-problem"{{end}}>
+          <td>{{if .Image}}<img class="cart__img" src="{{.Image}}" alt="" loading="lazy">{{end}}<a href="{{.URL}}">{{.Name}}</a>{{with .Variant}} <span class="muted">({{.}})</span>{{end}}{{with .Problem}}<br><span class="shop-alert">{{.}}</span>{{end}}</td>
+          <td>{{.Unit}}</td>
+          <td><input type="number" name="q-{{.Key}}" value="{{.Qty}}" min="0" max="99" aria-label="Quantity of {{.Name}}"></td>
+          <td>{{.Total}}</td>
+          <td><button class="link-button" type="submit" name="remove" value="{{.Key}}">Remove</button></td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+    <p><button class="btn btn--secondary" type="submit">Update cart</button></p>
+  </form>
+  <dl class="totals">
+    <dt>Subtotal</dt><dd>{{.Subtotal}}</dd>
+    {{- if .HasTax}}<dt>{{.TaxName}}</dt><dd>{{.Tax}}</dd>{{end}}
+    <dt>Shipping</dt><dd>Calculated at checkout</dd>
+  </dl>
+  <p><a class="btn btn--primary" href="/checkout/">Checkout</a> <a href="/shop/">Continue shopping</a></p>
+  {{- end}}
+  {{- end}}
+  {{- end}}
+</div>
+{{end}}

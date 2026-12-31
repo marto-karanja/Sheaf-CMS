@@ -89,6 +89,7 @@ type Item struct {
 	SKU          string `json:"sku,omitempty"`
 	Name         string `json:"name"`
 	EntryID      int64  `json:"entry_id,omitempty"`
+	VariantID    int64  `json:"variant_id,omitempty"`
 	Variant      string `json:"variant,omitempty"`
 	Qty          int    `json:"qty"`
 	UnitPrice    int64  `json:"unit_price"`
@@ -151,7 +152,8 @@ type LogEntry struct {
 type NewItem struct {
 	SKU          string
 	Name         string
-	EntryID      int64
+	EntryID      int64 // a catalogue product: its stock is reserved
+	VariantID    int64
 	Variant      string
 	Qty          int
 	UnitPrice    int64
@@ -211,4 +213,18 @@ func FormatMoney(minor int64, currency string) string {
 		s = "-" + s
 	}
 	return strings.ToUpper(currency) + " " + s
+}
+
+// Decimal renders an amount in major units without grouping, for structured
+// data and payment APIs: 123456 KES becomes "1234.56".
+func Decimal(minor int64, currency string) string {
+	exp := Exponent(currency)
+	if exp == 0 {
+		return fmt.Sprintf("%d", minor)
+	}
+	div := int64(1)
+	for i := 0; i < exp; i++ {
+		div *= 10
+	}
+	return fmt.Sprintf("%d.%0*d", minor/div, exp, minor%div)
 }

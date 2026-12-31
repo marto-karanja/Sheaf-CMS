@@ -66,6 +66,11 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux.HandleFunc("POST "+CommentPath, s.postComment)
 	mux.HandleFunc(shop.NotifyPath+"{provider}", s.shopNotify)
+	mux.HandleFunc("POST /_shop/cart/add", s.cartAdd)
+	mux.HandleFunc("POST /_shop/cart/update", s.cartUpdate)
+	mux.HandleFunc("/cart/", s.shopCart)
+	mux.HandleFunc("/checkout/", s.shopCheckout)
+	mux.HandleFunc("GET /order/{token}/", s.shopOrder)
 	mux.HandleFunc("GET "+shop.StatusPath+"{token}/", s.shopStatus)
 	mux.HandleFunc("/", s.serveSite)
 	return s.instrument(s.recoverer(mux))
@@ -292,6 +297,9 @@ func (s *Server) route(ctx context.Context, st *tenant.Site, base, path string) 
 	}
 
 	set := st.Store.Settings()
+	if set.ShopEnabled && path == "/shop/" {
+		return s.shopIndex(ctx, st, base)
+	}
 	if path == "/" {
 		if set.FrontPage != "" {
 			return s.single(ctx, st, base, "/", set.FrontPage, 1)

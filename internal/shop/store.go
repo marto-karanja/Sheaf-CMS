@@ -63,14 +63,14 @@ func loadOrder(ctx context.Context, q queryer, where string, args ...any) (*Orde
 }
 
 func loadDetail(ctx context.Context, q queryer, o *Order) error {
-	rows, err := q.QueryContext(ctx, `SELECT id, sku, name, entry_id, variant, qty, unit_price, total, supplier_url, supplier_cost
+	rows, err := q.QueryContext(ctx, `SELECT id, sku, name, entry_id, variant_id, variant, qty, unit_price, total, supplier_url, supplier_cost
 		FROM shop_order_items WHERE order_id = ? ORDER BY position`, o.ID)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var it Item
-		if err := rows.Scan(&it.ID, &it.SKU, &it.Name, &it.EntryID, &it.Variant, &it.Qty, &it.UnitPrice, &it.Total, &it.SupplierURL, &it.SupplierCost); err != nil {
+		if err := rows.Scan(&it.ID, &it.SKU, &it.Name, &it.EntryID, &it.VariantID, &it.Variant, &it.Qty, &it.UnitPrice, &it.Total, &it.SupplierURL, &it.SupplierCost); err != nil {
 			rows.Close()
 			return err
 		}

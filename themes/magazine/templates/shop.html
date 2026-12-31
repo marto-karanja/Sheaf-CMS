@@ -1,0 +1,22 @@
+{{define "main"}}
+<div class="shop">
+  <h1>Shop</h1>
+  {{- with .Shop}}
+  {{- if .Products}}
+  <ul class="shop-grid">
+    {{- range .Products}}
+    <li class="shop-card{{if .SoldOut}} is-soldout{{end}}">
+      {{- if .Image}}<a class="shop-card__img" href="{{.URL}}" tabindex="-1" aria-hidden="true"><img src="{{.Image}}" alt="" loading="lazy" decoding="async"></a>{{end}}
+      <div class="shop-card__body">
+        <h2 class="shop-card__title"><a href="{{.URL}}">{{.Title}}</a></h2>
+        <p class="price">{{if .OnSale}}<s>{{.Compare}}</s> {{end}}{{if .FromPrice}}From {{end}}<strong>{{.Price}}</strong>{{if .SoldOut}} <span class="tag">Sold out</span>{{end}}</p>
+      </div>
+    </li>
+    {{- end}}
+  </ul>
+  {{- else}}
+  <p>Products are coming soon.</p>
+  {{- end}}
+  {{- end}}
+</div>
+{{end}}

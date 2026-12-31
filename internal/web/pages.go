@@ -31,6 +31,8 @@ type View struct {
 	Discussion *Discussion
 	// FrontHeading is the h1 of a static front page (templates/front.html).
 	FrontHeading string
+	// Shop is set on shop pages: the catalogue, a product, the cart, checkout and orders.
+	Shop *ShopView
 	// Preview is true when an editor previews an unpublished version.
 	Preview bool
 	// Widgets feeds sidebars, tickers and footers; set when the theme's
@@ -370,6 +372,15 @@ func (s *Server) entryPage(ctx context.Context, st *tenant.Site, base string, e 
 	page := e.Type
 	if page == "post" {
 		page = "single"
+	}
+	if set.ShopEnabled && (e.Type == "page" || e.Type == "landing") && st.Theme().HasPage("product") {
+		if sv, ld, err := s.productView(ctx, st, base, e, ev); err != nil {
+			return nil, "", err
+		} else if sv != nil {
+			v.Shop, page = sv, "product"
+			v.Page.OGType = "product"
+			v.Page.JSONLD = jsonLD(append(lds, ld)...)
+		}
 	}
 	if e.Type == "post" || e.Type == "page" {
 		d, err := s.discussion(ctx, st, base, e, ev.URL, cpage)

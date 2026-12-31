@@ -359,7 +359,7 @@ func (s *Service) CreateOrder(ctx context.Context, in NewOrder) (*Order, error) 
 		if subtotal > maxAmount {
 			return nil, invalid("the order is too large")
 		}
-		items[i] = Item{SKU: it.SKU, Name: strings.TrimSpace(it.Name), EntryID: it.EntryID, Variant: it.Variant, Qty: it.Qty,
+		items[i] = Item{SKU: it.SKU, Name: strings.TrimSpace(it.Name), EntryID: it.EntryID, VariantID: it.VariantID, Variant: it.Variant, Qty: it.Qty,
 			UnitPrice: it.UnitPrice, Total: total, SupplierURL: it.SupplierURL, SupplierCost: it.SupplierCost}
 	}
 	total := subtotal + in.Shipping + in.Tax
@@ -384,9 +384,19 @@ func (s *Service) CreateOrder(ctx context.Context, in NewOrder) (*Order, error) 
 		if id, err = res.LastInsertId(); err != nil {
 			return err
 		}
+		reserved := false
 		for i, it := range items {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO shop_order_items (order_id, position, sku, name, entry_id, variant, qty, unit_price, total, supplier_url, supplier_cost)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, i, it.SKU, it.Name, it.EntryID, it.Variant, it.Qty, it.UnitPrice, it.Total, it.SupplierURL, it.SupplierCost); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO shop_order_items (order_id, position, sku, name, entry_id, variant_id, variant, qty, unit_price, total, supplier_url, supplier_cost)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, i, it.SKU, it.Name, it.EntryID, it.VariantID, it.Variant, it.Qty, it.UnitPrice, it.Total, it.SupplierURL, it.SupplierCost); err != nil {
+				return err
+			}
+			if err := reserveStock(ctx, tx, it); err != nil {
+				return err
+			}
+			reserved = reserved || it.EntryID > 0
+		}
+		if reserved {
+			if err := bumpRev(ctx, tx); err != nil {
 				return err
 			}
 		}

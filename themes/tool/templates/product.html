@@ -1,0 +1,36 @@
+{{define "main"}}
+{{- with .Shop.Product}}
+<article class="shop product">
+  <div class="product__media">
+    {{- if $.Entry.FeaturedImage}}<img class="product__img" src="{{$.Entry.FeaturedImage}}" alt="{{$.Entry.Title}}" decoding="async">{{end}}
+    {{- range .Gallery}}<img class="product__thumb" src="{{.}}" alt="" loading="lazy" decoding="async">{{end}}
+  </div>
+  <div class="product__info">
+    <h1>{{$.Entry.Title}}</h1>
+    <p class="price">{{if .OnSale}}<s>{{.Compare}}</s> {{end}}<strong>{{.Price}}</strong></p>
+    {{- if .InStock}}
+    <form class="buy" method="post" action="{{.AddAction}}">
+      <input type="hidden" name="product" value="{{.ID}}">
+      {{- if .HasVariants}}
+      <label>Option
+        <select name="variant" required>
+          <option value="">Choose…</option>
+          {{- range .Variants}}<option value="{{.ID}}"{{if .Disabled}} disabled{{end}}>{{.Label}}</option>{{end}}
+        </select>
+      </label>
+      {{- end}}
+      <label>Quantity <input type="number" name="qty" value="1" min="1" max="99"></label>
+      <button class="btn btn--primary" type="submit">Add to cart</button>
+      {{- with .LowStock}}<p class="muted">{{.}}</p>{{end}}
+    </form>
+    {{- else}}
+    <p class="tag">Sold out</p>
+    {{- end}}
+    <div class="prose">
+{{$.Entry.HTML}}
+    </div>
+    {{- with .SKU}}<p class="muted">SKU: {{.}}</p>{{end}}
+  </div>
+</article>
+{{- end}}
+{{end}}

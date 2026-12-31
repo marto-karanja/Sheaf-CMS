@@ -1,0 +1,24 @@
+{{define "main"}}
+<div class="shop">
+  {{- with .Shop.Order}}
+  <h1>Order {{.Number}}</h1>
+  <p class="tag">{{.Status}}</p>
+  {{- if .Pending}}
+    {{- if .PayURL}}<p>Your payment is not complete yet. <a class="btn btn--primary" href="{{.PayURL}}">Pay now</a></p>{{end}}
+    {{- with .Instructions}}<div class="shop-notice"><h2>How to pay</h2><p>{{.}}</p></div>{{end}}
+    <p class="muted">We will email you when your payment is received. This page updates when you reload it.</p>
+  {{- else if .Paid}}
+  <p>Thank you. We have your payment and will get your order moving.</p>
+  {{- else}}
+  <p>This order was cancelled.</p>
+  {{- end}}
+  {{- with .Tracking}}<p>Tracking: <strong>{{.}}</strong></p>{{end}}
+  <table class="cart">
+    <thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Total</th></tr></thead>
+    <tbody>{{range .Items}}<tr><td>{{.Name}}</td><td>{{.Qty}}</td><td>{{.Total}}</td></tr>{{end}}</tbody>
+  </table>
+  <dl class="totals"><dt>Order total</dt><dd><strong>{{.Total}}</strong></dd></dl>
+  <p class="muted">Keep this page's address: it is your order link.</p>
+  {{- end}}
+</div>
+{{end}}

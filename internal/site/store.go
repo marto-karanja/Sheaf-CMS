@@ -49,6 +49,8 @@ type Settings struct {
 	TitleSeparator string          `json:"title_separator,omitempty"`
 	PostsPage      string          `json:"posts_page,omitempty"` // page slug that lists posts when FrontPage is set
 	Comments       CommentSettings `json:"comments"`
+	// ShopEnabled turns on /shop/, the cart, checkout and product pages.
+	ShopEnabled bool `json:"shop_enabled,omitempty"`
 }
 
 func (s *Settings) fill() {

@@ -416,10 +416,13 @@ func (s *Service) move(ctx context.Context, orderID int64, to Status, actor, not
 			}
 		}
 		if to == StatusCancelled {
-			_, err = tx.ExecContext(ctx, `UPDATE shop_payments SET state = 'cancelled', updated_at = ? WHERE order_id = ? AND state IN ('initiated','pending')`,
-				db.FormatTime(now), o.ID)
+			if _, err = tx.ExecContext(ctx, `UPDATE shop_payments SET state = 'cancelled', updated_at = ? WHERE order_id = ? AND state IN ('initiated','pending')`,
+				db.FormatTime(now), o.ID); err != nil {
+				return err
+			}
+			return releaseStock(ctx, tx, o.ID)
 		}
-		return err
+		return nil
 	})
 	if err != nil {
 		return err

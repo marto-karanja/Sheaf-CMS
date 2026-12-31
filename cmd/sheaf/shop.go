@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -11,10 +13,19 @@ import (
 	"time"
 
 	"github.com/marto-karanja/sheaf-cms/internal/shop"
+	"github.com/marto-karanja/sheaf-cms/internal/site"
 	"github.com/marto-karanja/sheaf-cms/internal/tenant"
 )
 
 const shopUsage = `Usage:
+  sheaf shop enable|disable SITE                     turn the storefront (/shop/, cart, checkout) on or off
+  sheaf shop config SITE [--json '{"currency":"KES","tax_bp":1600,"shipping":[{"name":"Courier","countries":["KE"],"price":30000}]}']
+  sheaf shop product list SITE
+  sheaf shop product set SITE SLUG --price N [--compare N] [--sku S] [--track --stock N] [--unavailable]
+        [--supplier-url URL] [--supplier-cost N] [--image PATH]... [--variant "Name[:price[:stock]]"]...
+      Makes the page with that slug a product (or updates it). A variant with a stock number is tracked.
+  sheaf shop product show SITE SLUG
+  sheaf shop product remove SITE SLUG
   sheaf shop kinds                                   payment provider kinds and their settings
   sheaf shop provider list SITE
   sheaf shop provider add SITE --id ID --kind KIND --label TEXT [--set key=value ...] [--position N] [--disabled]
@@ -58,6 +69,49 @@ func cmdShop(ctx context.Context, reg *tenant.Registry, args []string) error {
 			}
 		}
 		return nil
+	case "enable", "disable":
+		st, err := siteArg(reg, args[1:])
+		if err != nil {
+			return err
+		}
+		set := st.Store.Settings()
+		set.ShopEnabled = args[0] == "enable"
+		if err := st.Store.SaveSettings(ctx, set, "cli"); err != nil {
+			return err
+		}
+		fmt.Printf("shop %sd for %s\n", args[0], st.Name)
+		return nil
+	case "config":
+		st, err := siteArg(reg, args[1:])
+		if err != nil {
+			return err
+		}
+		fs := flag.NewFlagSet("shop config", flag.ContinueOnError)
+		patch := fs.String("json", "", "the whole configuration as JSON")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		cfg, err := st.Shop.Config(ctx)
+		if err != nil {
+			return err
+		}
+		if *patch != "" {
+			dec := json.NewDecoder(strings.NewReader(*patch))
+			dec.DisallowUnknownFields()
+			cfg = shop.Config{}
+			if err := dec.Decode(&cfg); err != nil {
+				return fmt.Errorf("shop config JSON: %w", err)
+			}
+			if err := st.Shop.SaveConfig(ctx, cfg); err != nil {
+				return err
+			}
+			if cfg, err = st.Shop.Config(ctx); err != nil {
+				return err
+			}
+		}
+		return printJSON(cfg)
+	case "product":
+		return cmdShopProduct(ctx, reg, args[1:])
 	case "provider":
 		return cmdShopProvider(ctx, reg, args[1:])
 	case "order":
@@ -256,4 +310,93 @@ func cmdShopOrder(ctx context.Context, reg *tenant.Registry, args []string) erro
 func mustHistory(ctx context.Context, st *tenant.Site, id int64) []shop.LogEntry {
 	h, _ := st.Shop.History(ctx, id)
 	return h
+}
+
+func cmdShopProduct(ctx context.Context, reg *tenant.Registry, args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: sheaf shop product list|set|show|remove SITE ...")
+	}
+	st, err := siteArg(reg, args[1:])
+	if err != nil {
+		return err
+	}
+	if args[0] == "list" {
+		cfg, _ := st.Shop.Config(ctx)
+		items, total, err := st.Shop.ListProducts(ctx, 500, 0)
+		if err != nil {
+			return err
+		}
+		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, "SLUG\tTITLE\tPRICE\tVARIANTS\tIN STOCK")
+		for _, it := range items {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%v\n", it.Slug, it.Title, shop.FormatMoney(it.FromPrice(), cfg.Currency), len(it.Variants), it.InStock())
+		}
+		tw.Flush()
+		fmt.Printf("%d published products\n", total)
+		return nil
+	}
+	if len(args) < 3 {
+		return fmt.Errorf("usage: sheaf shop product %s SITE SLUG", args[0])
+	}
+	e, err := st.Store.GetEntryBySlug(ctx, args[2])
+	if err != nil {
+		if errors.Is(err, site.ErrNotFound) {
+			return fmt.Errorf("no page with slug %q: create the page first (sheaf entry create)", args[2])
+		}
+		return err
+	}
+	switch args[0] {
+	case "show":
+		p, err := st.Shop.GetProduct(ctx, e.ID)
+		if err != nil {
+			return err
+		}
+		return printJSON(p)
+	case "remove":
+		if err := st.Shop.RemoveProduct(ctx, e.ID); err != nil {
+			return err
+		}
+		fmt.Println("no longer a product:", e.Slug)
+		return nil
+	case "set":
+		fs := flag.NewFlagSet("shop product set", flag.ContinueOnError)
+		price := fs.Int64("price", 0, "price in minor units (0 only if every variant has one)")
+		compare := fs.Int64("compare", 0, "struck-through earlier price")
+		sku := fs.String("sku", "", "SKU")
+		track := fs.Bool("track", false, "track stock for the product itself (use with --stock)")
+		stock := fs.Int("stock", 0, "units in stock")
+		unavailable := fs.Bool("unavailable", false, "show as sold out")
+		surl := fs.String("supplier-url", "", "where you order it from")
+		scost := fs.Int64("supplier-cost", 0, "what the supplier charges, in minor units")
+		var images, variants stringList
+		fs.Var(&images, "image", "extra picture path or https link (repeatable)")
+		fs.Var(&variants, "variant", "Name[:price[:stock]] (repeatable)")
+		if err := fs.Parse(args[3:]); err != nil {
+			return err
+		}
+		p := shop.Product{EntryID: e.ID, SKU: *sku, Price: *price, ComparePrice: *compare, Available: !*unavailable, TrackStock: *track, Stock: *stock,
+			SupplierURL: *surl, SupplierCost: *scost, Gallery: images}
+		for _, v := range variants {
+			parts := strings.Split(v, ":")
+			vr := shop.Variant{Name: parts[0], Available: true}
+			var perr error
+			if len(parts) > 1 && parts[1] != "" {
+				vr.Price, perr = strconv.ParseInt(parts[1], 10, 64)
+			}
+			if len(parts) > 2 && perr == nil {
+				vr.TrackStock = true
+				vr.Stock, perr = strconv.Atoi(parts[2])
+			}
+			if perr != nil || len(parts) > 3 {
+				return fmt.Errorf("--variant %q: want Name[:price[:stock]] with whole numbers", v)
+			}
+			p.Variants = append(p.Variants, vr)
+		}
+		if err := st.Shop.SetProduct(ctx, p); err != nil {
+			return err
+		}
+		fmt.Printf("%s is now a product (%d variants)\n", e.Slug, len(p.Variants))
+		return nil
+	}
+	return fmt.Errorf("unknown product command %q", args[0])
 }

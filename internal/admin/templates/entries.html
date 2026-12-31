@@ -1,0 +1,54 @@
+{{define "content"}}
+{{- $q := .D.Query}}
+<div class="head">
+  <h1>Entries</h1>
+  {{- if .Can "edit_own"}}
+  <form method="post" action="{{.Base}}/entries/new" class="inline-form">
+    {{template "csrf" .}}
+    <input name="title" placeholder="Title" aria-label="New entry title">
+    <select name="type" aria-label="Type"><option value="post">Post</option>{{if or (.Can "edit_any") (.Can "publish_own")}}<option value="page">Page</option><option value="landing">Landing page</option>{{end}}</select>
+    <button class="btn btn--primary">New</button>
+  </form>
+  {{- end}}
+</div>
+<nav class="tabs" aria-label="Status">
+  <a href="?type={{$q.Get "type"}}" {{if eq ($q.Get "status") ""}}aria-current="page"{{end}}>All</a>
+  {{- range .D.Statuses}}
+  <a href="?type={{$q.Get "type"}}&status={{.}}" {{if eq ($q.Get "status") .}}aria-current="page"{{end}}>{{statusLabel .}} <span class="muted">{{index $.D.Counts .}}</span></a>
+  {{- end}}
+</nav>
+<form class="filters" method="get">
+  <input type="hidden" name="status" value="{{$q.Get "status"}}">
+  <input type="search" name="q" value="{{$q.Get "q"}}" placeholder="Search titles and slugs" aria-label="Search">
+  <select name="type" aria-label="Type">
+    <option value="">All types</option>
+    {{- range (list "post" "page" "landing")}}<option value="{{.}}" {{if eq ($q.Get "type") .}}selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <select name="term" aria-label="Category">
+    <option value="">All categories</option>
+    {{- range .D.Categories}}<option value="{{.ID}}" {{if eq ($q.Get "term") (print .ID)}}selected{{end}}>{{.Name}}</option>{{end}}
+  </select>
+  <label class="check"><input type="checkbox" name="mine" value="1" {{if eq ($q.Get "mine") "1"}}checked{{end}}> Mine</label>
+  <label class="check"><input type="checkbox" name="assigned" value="1" {{if eq ($q.Get "assigned") "1"}}checked{{end}}> Assigned to me</label>
+  <select name="sort" aria-label="Sort"><option value="">Recently updated</option><option value="published" {{if eq ($q.Get "sort") "published"}}selected{{end}}>Publish date</option><option value="title" {{if eq ($q.Get "sort") "title"}}selected{{end}}>Title</option></select>
+  <button class="btn btn--small">Filter</button>
+</form>
+<form id="bulk" method="post" action="{{.Base}}/entries/bulk" class="bulk">
+  {{template "csrf" .}}<input type="hidden" name="return" value="{{qs $q ""}}">
+  <select name="action" aria-label="Bulk action" required>
+    <option value="">Bulk action…</option>
+    <option value="publish">Publish</option><option value="draft">Move to draft</option><option value="trash">Move to trash</option>
+    <option value="restore">Restore from trash</option><option value="delete">Delete permanently</option>
+  </select>
+  <button class="btn btn--small" data-confirm="Apply to the selected entries?">Apply</button>
+  <span class="muted small">{{.D.Total}} entries</span>
+</form>
+<table class="table">
+  <thead><tr><th><input type="checkbox" data-select-all="ids" aria-label="Select all"></th><th>Title</th><th>Status</th><th>Author</th><th>Updated</th></tr></thead>
+  <tbody>
+  {{- range .D.List}}{{template "entry-row" (dict "E" . "Base" $.Base)}}{{end}}
+  </tbody>
+</table>
+{{- if not .D.List}}<p class="muted">No entries match.</p>{{end}}
+{{template "pager" (dict "Page" .D.Page "Pages" .D.Pages "Query" (qs $q "page"))}}
+{{end}}

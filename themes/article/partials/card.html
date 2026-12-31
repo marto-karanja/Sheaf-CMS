@@ -1,0 +1,15 @@
+<article class="card">
+  {{- if .FeaturedImage}}
+  <a class="card__img" href="{{.URL}}" tabindex="-1" aria-hidden="true"><img src="{{.FeaturedImage}}" alt="" loading="lazy" decoding="async"></a>
+  {{- end}}
+  <div class="card__body">
+    {{- if .Categories}}{{with index .Categories 0}}
+    <a class="card__cat" href="{{.URL}}">{{.Name}}</a>
+    {{- end}}{{end}}
+    <h2 class="card__title"><a href="{{.URL}}">{{.Title}}</a></h2>
+    {{- with .Excerpt}}
+    <p class="card__excerpt">{{.}}</p>
+    {{- end}}
+    <p class="meta"><time datetime="{{isodate .Published}}">{{date .Published "Jan 2, 2006"}}</time> · {{.ReadingMinutes}} min read</p>
+  </div>
+</article>

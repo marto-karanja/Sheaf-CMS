@@ -1,0 +1,15 @@
+<section class="faq faq--{{.Variant}}" id="{{.ID}}">
+  {{- with .Data.title}}
+  <h2>{{.}}</h2>
+  {{- end}}
+  {{- if .Items}}
+  {{- range .Items}}
+  <details class="faq__item"{{if eqs $.Variant "list"}} open{{end}}>
+    <summary>{{.Title}}</summary>
+    <div class="faq__answer">{{.HTML}}</div>
+  </details>
+  {{- end}}
+  {{- else}}
+  {{.Inner}}
+  {{- end}}
+</section>

@@ -1,0 +1,13 @@
+{{define "content"}}
+<section class="auth">
+  <h1>Log in</h1>
+  {{with .D.Error}}<p class="flash flash--error" role="alert">{{.}}</p>{{end}}
+  <form method="post" action="/admin/login" class="stack">
+    <input type="hidden" name="next" value="{{.D.Next}}">
+    <label class="field"><span>Email</span><input type="email" name="email" value="{{.D.Email}}" autocomplete="username" required autofocus></label>
+    <label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn btn--primary">Log in</button>
+  </form>
+  <p class="muted small">Forgot your password? Ask a site admin; an owner can reset it with <code>sheaf user passwd</code>.</p>
+</section>
+{{end}}

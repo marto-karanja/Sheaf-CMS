@@ -1,0 +1,24 @@
+<aside class="sidebar" aria-label="Sidebar">
+  {{- with .Widgets}}
+  {{- with .Recent}}
+  <section class="widget">
+    <h2 class="widget__title">Recent</h2>
+    <ul>
+      {{- range $i, $e := .}}{{if lt $i 6}}
+      <li><a href="{{$e.URL}}">{{$e.Title}}</a></li>
+      {{- end}}{{end}}
+    </ul>
+  </section>
+  {{- end}}
+  {{- with .Categories}}
+  <section class="widget">
+    <h2 class="widget__title">Categories</h2>
+    <ul class="widget__cats">
+      {{- range .}}
+      <li><a href="{{.URL}}">{{.Name}}</a> <span>{{.Count}}</span></li>
+      {{- end}}
+    </ul>
+  </section>
+  {{- end}}
+  {{- end}}
+</aside>

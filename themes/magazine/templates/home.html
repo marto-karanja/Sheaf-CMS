@@ -1,0 +1,27 @@
+{{define "main"}}
+<div class="wrap">
+  <h1 class="visually-hidden">{{.Site.Title}}</h1>
+  <div class="layout">
+    <div class="layout__main">
+      {{- if and (eq .Pager.Page 1) .Entries}}
+      {{template "partials/lead" (index .Entries 0)}}
+      <div class="cards">
+        {{- range $i, $e := .Entries}}{{if gt $i 0}}
+        {{template "partials/card" $e}}
+        {{- end}}{{end}}
+      </div>
+      {{- else}}
+      <div class="cards">
+        {{- range .Entries}}
+        {{template "partials/card" .}}
+        {{- else}}
+        <p>No posts yet.</p>
+        {{- end}}
+      </div>
+      {{- end}}
+      {{template "partials/pager" .Pager}}
+    </div>
+    {{template "partials/sidebar" .}}
+  </div>
+</div>
+{{end}}

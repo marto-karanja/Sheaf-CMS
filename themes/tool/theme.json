@@ -1,0 +1,447 @@
+{
+  "name": "tool",
+  "version": "1.0.0",
+  "description": "Business and tools look: header with a call-to-action button, hero and service sections, a trending posts grid, a full-width tool section and a three-column footer.",
+  "tokens": {
+    "color": {
+      "primary": "#0b5fff",
+      "primary-ink": "#ffffff",
+      "text": "#0f172a",
+      "muted": "#475569",
+      "surface": "#ffffff",
+      "subtle": "#f1f5f9",
+      "border": "#e2e8f0",
+      "ink": "#0b1b3f",
+      "ink-text": "#e2e8f0"
+    },
+    "font": {
+      "body": "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+      "heading": "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+      "mono": "ui-monospace, 'SFMono-Regular', Consolas, monospace"
+    },
+    "radius": "10px",
+    "content-width": "44rem",
+    "wide-width": "72rem"
+  },
+  "sections": {
+    "hero": {
+      "description": "Large intro with title, subtitle and an optional button.",
+      "variants": [
+        "centered",
+        "left"
+      ],
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "subtitle": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "cta_label": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "cta_href": {
+            "type": "string",
+            "maxLength": 2048,
+            "pattern": "^(https?://|/|#)\\S*$"
+          }
+        }
+      }
+    },
+    "feature-grid": {
+      "description": "Grid of short features.",
+      "variants": [
+        "three",
+        "two"
+      ],
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "cta": {
+      "description": "Call to action band.",
+      "variants": [
+        "band"
+      ],
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "href": {
+            "type": "string",
+            "maxLength": 2048,
+            "pattern": "^(https?://|mailto:|/|#)\\S*$"
+          }
+        }
+      }
+    },
+    "faq": {
+      "description": "Questions and answers. Each heading is a question; the blocks after it are the answer. Emits FAQPage schema.",
+      "variants": [
+        "accordion",
+        "list"
+      ],
+      "emits_schema": "FAQPage",
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 140
+          }
+        }
+      }
+    },
+    "pricing": {
+      "description": "Plans with price, feature list and a button.",
+      "variants": [
+        "cards"
+      ],
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "cta_href": {
+            "type": "string",
+            "maxLength": 2048,
+            "pattern": "^(https?://|mailto:|/|#)\\S*$"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "price"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "price": {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                "period": {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                "features": {
+                  "type": "array",
+                  "maxItems": 12,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 120
+                  }
+                },
+                "cta_label": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "highlight": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "testimonials": {
+      "description": "Customer quotes.",
+      "variants": [
+        "cards",
+        "quote"
+      ],
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 9,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "quote",
+                "name"
+              ],
+              "properties": {
+                "quote": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "role": {
+                  "type": "string",
+                  "maxLength": 120
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "comparison-table": {
+      "description": "Features compared across columns (products, plans).",
+      "variants": [
+        "table"
+      ],
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "columns": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          "rows": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "label"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "values": {
+                  "type": "array",
+                  "maxItems": 6,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 120
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "logo-strip": {
+      "description": "A row of partner or press names, optionally with logo images.",
+      "variants": [
+        "strip"
+      ],
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "src": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^(https?://|/)\\S*$"
+                },
+                "href": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^https?://\\S*$"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "stats": {
+      "description": "Big numbers with labels.",
+      "variants": [
+        "row"
+      ],
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "label"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "content": {
+      "description": "Plain content with an optional title; variants set the width.",
+      "variants": [
+        "default",
+        "narrow",
+        "wide"
+      ],
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 140
+          }
+        }
+      }
+    },
+    "tool": {
+      "description": "A full-width area for an interactive tool: an html block child holds its markup. scripts and styles list files in the site's uploads folder (loaded in order); nothing else can load code.",
+      "variants": [
+        "full",
+        "boxed"
+      ],
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "intro": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "privacy_note": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "scripts": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "maxLength": 300,
+              "pattern": "^/(wp-content/)?uploads/[A-Za-z0-9._/-]+\\.js(\\?v=[A-Za-z0-9._-]{1,20})?$"
+            }
+          },
+          "styles": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "maxLength": 300,
+              "pattern": "^/(wp-content/)?uploads/[A-Za-z0-9._/-]+\\.css(\\?v=[A-Za-z0-9._-]{1,20})?$"
+            }
+          }
+        }
+      }
+    }
+  },
+  "options": {
+    "show_author": false,
+    "widgets": true,
+    "header_cta_label": "Get a Quote",
+    "header_cta_href": "/contact/",
+    "trending_title": "Trending Now",
+    "trending_count": 3
+  }
+}

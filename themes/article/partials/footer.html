@@ -1,0 +1,15 @@
+<footer class="site-footer">
+  <div class="wrap site-footer__inner">
+    <p>&copy; {{.Year}} {{.Site.Title}}</p>
+    {{- with .Site.Footer}}
+    <nav aria-label="Footer">
+      <ul>
+        {{- range .}}
+        <li><a href="{{.URL}}">{{.Label}}</a></li>
+        {{- end}}
+      </ul>
+    </nav>
+    {{- end}}
+    <p><a href="{{.Site.URL}}/feed/">RSS</a></p>
+  </div>
+</footer>

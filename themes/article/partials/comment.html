@@ -1,0 +1,13 @@
+<li class="comment{{if .ByMember}} comment--member{{end}}" id="comment-{{.ID}}">
+  <article>
+    <header class="comment__head">
+      <strong class="comment__author">{{if .URL}}<a href="{{.URL}}" rel="nofollow ugc noopener">{{.Author}}</a>{{else}}{{.Author}}{{end}}</strong>
+      <a class="comment__date meta" href="#comment-{{.ID}}"><time datetime="{{isodate .Date}}">{{date .Date "January 2, 2006"}}</time></a>
+    </header>
+    <div class="comment__body">{{.Body}}</div>
+    {{- if lt .Depth 4}}<a class="comment__reply" href="#respond" data-reply="{{.ID}}" data-name="{{.Author}}">Reply</a>{{end}}
+  </article>
+  {{- if .Replies}}
+  <ol class="comments__children">{{range .Replies}}{{template "partials/comment" .}}{{end}}</ol>
+  {{- end}}
+</li>

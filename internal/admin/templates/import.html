@@ -1,0 +1,34 @@
+{{define "content"}}
+<h1>Import from WordPress</h1>
+{{- with .D.Last}}
+<section class="panel">
+  <h2>{{if $.D.DryRun}}Dry run result (nothing was saved){{else if $.D.Ran}}Import finished{{else}}Last import{{end}}</h2>
+  <p class="small muted">{{.Source}} · {{date .StartedAt}} · {{.Duration}}</p>
+  <dl class="kv">
+    <dt>Entries</dt><dd>{{range $k, $v := .Entries}}{{$k}} {{$v}} &nbsp;{{end}}</dd>
+    <dt>Terms</dt><dd>{{.Terms}}</dd>
+    <dt>Media</dt><dd>{{.Media}}{{with .MediaMissing}} <span class="warn">({{len .}} missing)</span>{{end}}</dd>
+    <dt>Redirects</dt><dd>{{.Redirects}}</dd>
+    <dt>Menus</dt><dd>{{join .Menus ", "}}</dd>
+    <dt>Comments</dt><dd>{{.Comments}}</dd>
+    {{- with .Unsupported}}<dt>Unsupported blocks</dt><dd>{{range $k, $v := .}}{{$k}} ×{{$v}} &nbsp;{{end}}</dd>{{end}}
+  </dl>
+  {{- with .Errors}}<h3>Errors</h3><ul class="mini warn">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  {{- with .Posts}}<details><summary>{{len .}} posts with conversion notes</summary><ul class="mini small">{{range .}}<li><code>{{.Slug}}</code>: {{join .Notes "; "}}</li>{{end}}</ul></details>{{end}}
+  {{- with .MediaMissing}}<details><summary>Missing media files</summary><ul class="mini small mono">{{range .}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
+</section>
+{{- end}}
+<section class="panel">
+  <h2>Run an import</h2>
+  <p class="small">Upload the JSON bundle written by the exporter plugin. Running it again updates entries that changed and skips the rest.</p>
+  <form method="post" enctype="multipart/form-data" class="stack">
+    {{template "csrf" .}}
+    <label class="field"><span>Bundle file</span><input type="file" name="bundle" accept=".json,application/json" required></label>
+    {{- if .D.Owner}}
+    <label class="field"><span>WordPress uploads folder on this server (optional)</span><input name="uploads_dir" class="mono" placeholder="/var/www/site/wp-content/uploads"></label>
+    {{- end}}
+    <label class="check"><input type="checkbox" name="dry_run" value="1" checked> Dry run first (report only)</label>
+    <button class="btn btn--primary">Import</button>
+  </form>
+</section>
+{{end}}

@@ -1,0 +1,12 @@
+{{define "content"}}
+<h1>Your sites</h1>
+{{- if .D.Sites}}
+<ul class="cards">
+  {{- range .D.Sites}}
+  <li class="card"><a class="strong" href="/admin/s/{{.Name}}/">{{.Title}}</a><div class="muted small">{{.Name}} · {{roleLabel .Role}}</div></li>
+  {{- end}}
+</ul>
+{{- else}}
+<p>You are not a member of any site yet. Ask a site admin for an invitation.</p>
+{{- end}}
+{{end}}

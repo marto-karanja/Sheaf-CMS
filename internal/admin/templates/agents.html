@@ -1,0 +1,105 @@
+{{define "content"}}
+<h1>Agents</h1>
+{{- with .D.NewToken}}
+<div class="notice">
+  <p><strong>Token for {{$.D.NewTokenName}}</strong>. It is shown once: copy it now into the agent's settings.</p>
+  <p><input class="mono" value="{{.}}" readonly data-copy aria-label="New API token"> <button type="button" class="btn btn--small" data-copy-btn>Copy</button></p>
+  <p class="small">Claude Code: <code class="break">claude mcp add --transport http {{$.Site.Name}} {{$.D.MCPURL}} --header "Authorization: Bearer {{.}}"</code></p>
+</div>
+{{- end}}
+<p class="muted">Agents connect over MCP at <code>{{.D.MCPURL}}</code> or REST at <code>{{.D.RESTURL}}</code> with a token. Their edits to live pages arrive as
+  <a href="{{.Base}}/suggestions">suggestions</a> ({{.D.Pending}} waiting) unless the token may publish. Every change is in the <a href="{{.Base}}/audit?actor=agent:">activity log</a> under <em>agent:name</em>.</p>
+
+<div class="grid2 grid2--wide-left">
+<div>
+  <h2>Tokens</h2>
+  {{- if .D.Tokens}}
+  <table class="table">
+    <thead><tr><th>Name</th><th>Scopes</th><th>Limits</th><th>Last used</th><th></th></tr></thead>
+    <tbody>
+    {{- range .D.Tokens}}
+    <tr class="{{if not .Active}}is-muted{{end}}">
+      <td><strong>{{.Name}}</strong><div class="muted small mono">{{.Prefix}}…</div>{{if ne (join .Sites ",") $.Site.Name}}<div class="muted small">sites: {{join .Sites ", "}}</div>{{end}}</td>
+      <td class="small">{{range .Scopes}}<span class="tag">{{.}}</span> {{end}}</td>
+      <td class="small">{{.RateLimit}} writes/min<br><span class="muted">{{if .ExpiresAt.IsZero}}no expiry{{else}}expires {{date .ExpiresAt}}{{end}}</span></td>
+      <td class="small muted">{{ago .LastUsedAt}}</td>
+      <td class="right small">
+        {{- if not .RevokedAt.IsZero}}<span class="status">revoked</span>
+        {{- else if not .Active}}<span class="status">expired</span>
+        {{- else}}
+        <a href="{{$.Base}}/audit?actor=agent:{{.Name}}">activity</a> ·
+        <form method="post" action="{{$.Base}}/agents/tokens/{{.ID}}/revoke" class="inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button class="link small danger" data-confirm="Revoke {{.Name}}? The agent loses access at once.">Revoke</button></form>
+        {{- end}}
+      </td>
+    </tr>
+    {{- end}}
+    </tbody>
+  </table>
+  {{- else}}
+  <p class="muted">No tokens yet. Create one to connect an agent.</p>
+  {{- end}}
+
+  <h2>Recent agent activity</h2>
+  {{- if .D.Activity}}
+  <table class="table">
+    <thead><tr><th>When</th><th>Agent</th><th>Action</th><th>Target</th></tr></thead>
+    <tbody>{{range .D.Activity}}<tr><td class="small nowrap" title="{{date .At}}">{{ago .At}}</td><td class="small">{{.Actor}}</td><td class="mono small">{{.Action}}</td><td class="mono small break">{{.Target}}</td></tr>{{end}}</tbody>
+  </table>
+  {{- else}}
+  <p class="muted">No agent changes yet.</p>
+  {{- end}}
+
+  <h2 id="rollback">Roll back an agent</h2>
+  <p class="small muted">Undo everything one agent changed in a time range: edited entries return to the version before its first change (body, SEO, slug, status and terms),
+    entries it created go to the trash, its pending suggestions are rejected and redirects it added are removed. Entries someone else changed afterwards are skipped and listed.</p>
+  <form method="post" action="{{.Base}}/agents/rollback#rollback" class="row-form">
+    {{template "csrf" .}}
+    <label class="field"><span>Agent</span><select name="actor" required>{{range .D.Tokens}}<option value="agent:{{.Name}}" {{if eq (printf "agent:%s" .Name) $.D.RB.Actor}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label class="field"><span>From</span><input type="datetime-local" name="since" value="{{.D.RB.Since}}" required></label>
+    <label class="field"><span>To (blank = now)</span><input type="datetime-local" name="until" value="{{.D.RB.Until}}"></label>
+    <button class="btn" name="apply" value="0">Preview</button>
+  </form>
+  {{- with .D.Report}}
+  <section class="panel">
+    <h3>{{if .DryRun}}What a rollback of {{.Actor}} would do{{else}}Rolled back {{.Actor}}{{end}}</h3>
+    {{- if .Entries}}
+    <ul class="mini">{{range .Entries}}<li><a href="{{$.Base}}/entries/{{.EntryID}}">{{.Title}}</a>:
+      {{if eq .Action "restore"}}back to version {{.ToVersion}}{{else if eq .Action "trash"}}move to trash (it created this entry){{else if eq .Action "skip"}}<span class="warn">skipped</span>{{else}}no change{{end}}
+      {{with .Detail}}<span class="muted small">— {{.}}</span>{{end}}</li>{{end}}</ul>
+    {{- else}}<p class="muted">No entries changed in that range.</p>{{end}}
+    {{- if .Suggestions}}<p>Reject {{len .Suggestions}} pending suggestion(s).</p>{{end}}
+    {{- if .Redirects}}<p>Remove redirects: <span class="mono small">{{join .Redirects ", "}}</span></p>{{end}}
+    {{- if .NotUndone}}<p class="small">Review by hand (not undone automatically): <span class="mono small">{{join .NotUndone "; "}}</span></p>{{end}}
+    {{- if .DryRun}}
+    <form method="post" action="{{$.Base}}/agents/rollback#rollback">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="actor" value="{{.Actor}}">
+      <input type="hidden" name="since" value="{{$.D.RB.Since}}"><input type="hidden" name="until" value="{{$.D.RB.Until}}">
+      <button class="btn btn--danger" name="apply" value="1" data-confirm="Roll back {{.Actor}} now?">Roll back now</button>
+    </form>
+    {{- end}}
+  </section>
+  {{- end}}
+</div>
+
+<section class="panel">
+  <h2>New token</h2>
+  <form method="post" action="{{.Base}}/agents/tokens" class="stack">
+    {{template "csrf" .}}
+    <label class="field"><span>Name</span><input name="name" required pattern="[a-z0-9][a-z0-9._-]{1,40}" placeholder="e.g. claude-writer"><small class="muted">Shown in history as agent:name.</small></label>
+    <fieldset class="field"><legend>Scopes</legend>
+      {{- range .D.Scopes}}
+      <label class="check"><input type="checkbox" name="scopes" value="{{.Name}}" {{if contains $.D.Defaults .Name}}checked{{end}}> <span><strong>{{.Name}}</strong> <span class="small muted">{{.Help}}</span></span></label>
+      {{- end}}
+    </fieldset>
+    {{- if .D.Owner}}
+    <label class="check"><input type="checkbox" name="all_sites" value="1"> <span>All sites on this server <span class="small muted">(owners only)</span></span></label>
+    {{- end}}
+    <label class="field"><span>Writes per minute</span><input type="number" name="rate" value="60" min="1" max="1000"></label>
+    <label class="field"><span>Expires after (days, 0 = never)</span><input type="number" name="days" value="90" min="0" max="3650"></label>
+    <button class="btn btn--primary">Create token</button>
+  </form>
+  <p class="small muted">Agents cannot create tokens, change scopes or manage people. Without <em>publish</em>, nothing an agent writes goes live without a person's approval.</p>
+</section>
+</div>
+{{end}}

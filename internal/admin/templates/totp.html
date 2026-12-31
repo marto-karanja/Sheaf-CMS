@@ -1,0 +1,18 @@
+{{define "content"}}
+<section class="auth auth--wide">
+  <h1>Set up two-factor authentication</h1>
+  {{if .D.Required}}<p class="flash">Your role on at least one site requires two-factor authentication. Set it up to continue.</p>{{end}}
+  <ol>
+    <li>Open an authenticator app (Google Authenticator, 1Password, Authy, Bitwarden…).</li>
+    <li>Add an account with this setup key (time-based, 6 digits):
+      <p class="key" aria-label="Setup key">{{.D.Secret}}</p>
+      <details><summary>Setup link (for apps that accept otpauth links)</summary><p class="small mono break">{{.D.URI}}</p></details></li>
+    <li>Type the code the app shows:</li>
+  </ol>
+  <form method="post" class="stack">
+    {{template "csrf" .}}
+    <label class="field"><span>Code</span><input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" autocomplete="one-time-code" required autofocus></label>
+    <button class="btn btn--primary">Turn on</button>
+  </form>
+</section>
+{{end}}

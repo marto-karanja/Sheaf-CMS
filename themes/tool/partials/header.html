@@ -1,0 +1,17 @@
+<header class="site-header">
+  <div class="wrap site-header__inner">
+    <a class="brand" href="{{.Site.URL}}/">{{.Site.Title}}</a>
+    {{- with .Site.Menu}}
+    <nav class="nav" aria-label="Primary">
+      <ul>
+        {{- range .}}
+        <li><a href="{{.URL}}">{{.Label}}</a></li>
+        {{- end}}
+      </ul>
+    </nav>
+    {{- end}}
+    {{- with index .Site.Options "header_cta_label"}}
+    <a class="btn btn--primary header-cta" href="{{str (index $.Site.Options "header_cta_href")}}">{{.}}</a>
+    {{- end}}
+  </div>
+</header>

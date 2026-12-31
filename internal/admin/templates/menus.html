@@ -1,0 +1,16 @@
+{{define "content"}}
+<h1>Menus</h1>
+<p class="muted">One link per line as <code>Label | /path/</code>. Indent a line by two spaces to nest it under the line above.</p>
+<div class="grid2">
+  {{- range .D.List}}
+  <section class="panel">
+    <h2>{{.Location}}</h2>
+    <form method="post" class="stack">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="location" value="{{.Location}}">
+      <textarea name="items" rows="12" class="mono" spellcheck="false">{{.Text}}</textarea>
+      <button class="btn">Save {{.Location}}</button>
+    </form>
+  </section>
+  {{- end}}
+</div>
+{{end}}

@@ -1,0 +1,13 @@
+{{define "content"}}
+<h1>Activity log</h1>
+<form method="get" class="filters">
+  <input name="actor" value="{{.D.Query.Get "actor"}}" placeholder="Actor, e.g. agent:writer or agent:" aria-label="Actor">
+  <input name="target" value="{{.D.Query.Get "target"}}" placeholder="Target, e.g. entry:12" aria-label="Target">
+  <input name="request" value="{{.D.Query.Get "request"}}" placeholder="API request id" aria-label="Request id">
+  <button class="btn btn--small">Filter</button>{{if or (.D.Query.Get "actor") (.D.Query.Get "target") (.D.Query.Get "request")}} <a href="{{.Base}}/audit" class="small">Clear</a>{{end}}
+</form>
+<table class="table">
+  <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
+  <tbody>{{range .D.List}}<tr><td class="small nowrap" title="{{date .At}}">{{ago .At}}</td><td class="small">{{$.Actor .Actor}}</td><td class="mono small">{{.Action}}</td><td class="mono small break">{{if hasPrefix .Target "entry:"}}<a href="{{$.Base}}/entries/{{trimPrefix .Target "entry:"}}">{{.Target}}</a>{{else}}{{.Target}}{{end}}</td><td class="mono small break muted">{{trunc 160 (printf "%s" .Detail)}}{{with .RequestID}} <a href="{{$.Base}}/audit?request={{.}}" title="All changes from this API request">{{.}}</a>{{end}}</td></tr>{{else}}<tr><td colspan="5" class="muted">Nothing matches.</td></tr>{{end}}</tbody>
+</table>
+{{end}}

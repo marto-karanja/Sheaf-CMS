@@ -1,0 +1,15 @@
+{{define "main"}}
+<div class="wrap-narrow notfound">
+  <h1>Page not found</h1>
+  <p>The page you were looking for has moved or no longer exists.</p>
+  <p><a class="btn btn--primary" href="{{.Site.URL}}/">Go to the home page</a></p>
+  {{- with .Entries}}
+  <h2>Recent articles</h2>
+  <ul>
+    {{- range .}}
+    <li><a href="{{.URL}}">{{.Title}}</a></li>
+    {{- end}}
+  </ul>
+  {{- end}}
+</div>
+{{end}}

@@ -1,0 +1,24 @@
+{{define "csrf"}}<input type="hidden" name="_csrf" value="{{.CSRF}}">{{end}}
+
+{{define "status"}}<span class="status status--{{.}}">{{statusLabel .}}</span>{{end}}
+
+{{define "pager"}}{{if gt .Pages 1}}
+<nav class="pager" aria-label="Pages">
+  {{- if gt .Page 1}}<a href="?{{.Query}}&page={{sub .Page 1}}">← Previous</a>{{end}}
+  <span>Page {{.Page}} of {{.Pages}}</span>
+  {{- if lt .Page .Pages}}<a href="?{{.Query}}&page={{add .Page 1}}">Next →</a>{{end}}
+</nav>
+{{end}}{{end}}
+
+{{define "entry-row"}}
+<tr>
+  <td><input type="checkbox" name="ids" value="{{.E.ID}}" form="bulk" aria-label="Select {{.E.Title}}"></td>
+  <td>
+    <a class="strong" href="{{.Base}}/entries/{{.E.ID}}">{{.E.Title}}</a>
+    <div class="muted small">/{{.E.Slug}}/ · {{.E.Type}}{{with .E.Categories}} · {{(index . 0).Name}}{{end}}</div>
+  </td>
+  <td>{{template "status" .E.Status}}</td>
+  <td class="muted small">{{.E.Author}}</td>
+  <td class="muted small" title="{{date .E.UpdatedAt}}">{{ago .E.UpdatedAt}}</td>
+</tr>
+{{end}}

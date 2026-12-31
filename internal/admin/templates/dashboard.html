@@ -1,0 +1,42 @@
+{{define "content"}}
+<div class="head">
+  <h1>{{.SiteTitle}}</h1>
+  {{- if .Can "edit_own"}}
+  <form method="post" action="{{.Base}}/entries/new" class="inline-form">
+    {{template "csrf" .}}
+    <input name="title" placeholder="Title of a new post" aria-label="New post title">
+    <button class="btn btn--primary">New post</button>
+  </form>
+  {{- end}}
+</div>
+<div class="counts">
+  {{- with .D.Counts}}
+  <a href="{{$.Base}}/entries?status=published"><b>{{or .published 0}}</b> published</a>
+  <a href="{{$.Base}}/entries?status=draft"><b>{{or .draft 0}}</b> drafts</a>
+  <a href="{{$.Base}}/entries?status=in_review"><b>{{or .in_review 0}}</b> in review</a>
+  <a href="{{$.Base}}/entries?status=scheduled"><b>{{or .scheduled 0}}</b> scheduled</a>
+  {{- end}}
+  {{- if .Can "moderate"}}<a href="{{.Base}}/comments"><b>{{.D.Comments}}</b> comments to moderate</a>{{end}}
+  {{- if .D.Suggestions}}<a href="{{.Base}}/suggestions"><b>{{.D.Suggestions}}</b> suggestions</a>{{end}}
+</div>
+<div class="grid2">
+  <section class="panel"><h2>Assigned to me</h2>{{template "dash-list" (dict "L" .D.Assigned "B" .Base)}}</section>
+  {{- if .D.Review}}<section class="panel"><h2>Waiting for review</h2>{{template "dash-list" (dict "L" .D.Review "B" .Base)}}</section>{{end}}
+  {{- if .D.Drafts}}<section class="panel"><h2>My drafts</h2>{{template "dash-list" (dict "L" .D.Drafts "B" .Base)}}</section>{{end}}
+  <section class="panel"><h2>Scheduled</h2>
+    {{- if .D.Scheduled}}<ul class="mini">{{range .D.Scheduled}}<li><a href="{{$.Base}}/entries/{{.ID}}">{{.Title}}</a> <span class="muted small">{{date .Date}}</span></li>{{end}}</ul>
+    {{- else}}<p class="muted">Nothing scheduled.</p>{{end}}</section>
+  {{- if .Can "structure"}}
+  <section class="panel"><h2>Top 404s</h2>
+    {{- if .D.NotFound}}<ul class="mini">{{range .D.NotFound}}<li><code>{{.Path}}</code> <span class="muted small">{{.Hits}} hits</span> <a class="small" href="{{$.Base}}/redirects?from={{.Path}}">Redirect…</a></li>{{end}}</ul>
+    {{- else}}<p class="muted">No 404s recorded.</p>{{end}}</section>
+  {{- end}}
+  {{- if .Can "settings"}}
+  <section class="panel"><h2>Recent activity</h2>
+    <ul class="mini">{{range .D.Activity}}<li><span class="muted small">{{ago .At}}</span> {{$.Actor .Actor}} · {{.Action}} <span class="muted small">{{.Target}}</span></li>{{end}}</ul>
+    <p class="small muted">Jobs: {{with .D.Jobs}}{{or .queued 0}} queued, {{or .running 0}} running, {{or .failed 0}} failed{{end}}</p>
+  </section>
+  {{- end}}
+</div>
+{{end}}
+{{define "dash-list"}}{{if .L}}<ul class="mini">{{range .L}}<li><a href="{{$.B}}/entries/{{.ID}}">{{.Title}}</a> {{template "status" .Status}}</li>{{end}}</ul>{{else}}<p class="muted">Nothing here.</p>{{end}}{{end}}

@@ -1,0 +1,20 @@
+<section class="tool tool--{{.Variant}}" id="{{.ID}}">
+  {{- range list .Data.styles}}
+  <link rel="stylesheet" href="{{.}}">
+  {{- end}}
+  <div class="{{if eqs .Variant "full"}}wrap{{else}}wrap-narrow{{end}}">
+    {{- with .Data.title}}
+    {{if eqs $.Variant "full"}}<h1 class="tool__title">{{.}}</h1>{{else}}<h2 class="tool__title">{{.}}</h2>{{end}}
+    {{- end}}
+    {{- with .Data.intro}}
+    <p class="tool__intro">{{.}}</p>
+    {{- end}}
+    <div class="tool__body">{{.Inner}}</div>
+    {{- with .Data.privacy_note}}
+    <p class="tool__note">🔒 {{.}}</p>
+    {{- end}}
+  </div>
+  {{- range list .Data.scripts}}
+  <script src="{{.}}" defer></script>
+  {{- end}}
+</section>

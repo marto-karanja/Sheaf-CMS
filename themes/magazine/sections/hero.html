@@ -1,0 +1,14 @@
+<section class="hero hero--{{.Variant}}" id="{{.ID}}">
+  <div class="wrap hero__inner">
+    {{- with .Data.title}}
+    <h1 class="hero__title">{{.}}</h1>
+    {{- end}}
+    {{- with .Data.subtitle}}
+    <p class="hero__subtitle">{{.}}</p>
+    {{- end}}
+    {{.Inner}}
+    {{- with .Data.cta_label}}
+    <p><a class="btn btn--primary" href="{{str $.Data.cta_href}}">{{.}}</a></p>
+    {{- end}}
+  </div>
+</section>

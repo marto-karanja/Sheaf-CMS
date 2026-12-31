@@ -1,0 +1,57 @@
+{{define "content"}}
+<h1>People</h1>
+{{- with .D.InviteLink}}
+<div class="notice"><p><strong>Invitation link</strong> (valid 7 days; send it to the person — email delivery is not configured yet):</p>
+  <p><input class="mono" value="{{.}}" readonly data-copy aria-label="Invitation link"> <button type="button" class="btn btn--small" data-copy-btn>Copy</button></p></div>
+{{- end}}
+<div class="grid2 grid2--wide-left">
+<div>
+<table class="table">
+  <thead><tr><th>Name</th><th>Role</th><th>2FA</th><th>Last login</th><th></th></tr></thead>
+  <tbody>
+  {{- range .D.Owners}}
+  <tr><td>{{.Name}}<div class="muted small">{{.Email}}</div></td><td>Owner <span class="muted small">(all sites)</span></td><td>{{if .TOTPEnabled}}✓{{else}}<span class="warn">off</span>{{end}}</td><td class="small muted">{{ago .LastLoginAt}}</td><td></td></tr>
+  {{- end}}
+  {{- range .D.Members}}{{if not .User.Owner}}
+  <tr class="{{if eq .Status "suspended"}}is-muted{{end}}">
+    <td>{{.User.Name}}<div class="muted small">{{.User.Email}}</div></td>
+    <td>
+      <form method="post" action="{{$.Base}}/people/{{.User.ID}}" class="inline-form">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="role">
+        <select name="role" aria-label="Role for {{.User.Name}}" {{if eq .User.ID $.User.ID}}disabled{{end}}>{{$r := .Role}}{{range roles}}<option value="{{.}}" {{if eq . $r}}selected{{end}}>{{roleLabel .}}</option>{{end}}</select>
+        {{if ne .User.ID $.User.ID}}<button class="btn btn--small btn--ghost">Change</button>{{end}}
+      </form>
+      {{if eq .Status "suspended"}}<span class="status">suspended</span>{{end}}
+    </td>
+    <td>{{if .User.TOTPEnabled}}✓{{else}}<span class="muted">off</span>{{end}}</td>
+    <td class="small muted">{{ago .User.LastLoginAt}}</td>
+    <td class="right">
+      {{- if ne .User.ID $.User.ID}}
+      <form method="post" action="{{$.Base}}/people/{{.User.ID}}" class="inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        {{if eq .Status "suspended"}}<button class="link small" name="action" value="activate">Reactivate</button>{{else}}<button class="link small" name="action" value="suspend">Suspend</button>{{end}}
+        · <button class="link small danger" name="action" value="remove" data-confirm="Remove {{.User.Name}} from this site? Their content stays.">Remove</button></form>
+      {{- end}}
+    </td>
+  </tr>{{end}}
+  {{- end}}
+  </tbody>
+</table>
+{{- if .D.Invites}}
+<h2>Open invitations</h2>
+<ul class="mini">{{range .D.Invites}}<li>{{.Email}} · {{roleLabel .Role}} <span class="muted small">expires {{date .ExpiresAt}}</span>
+  <form method="post" action="{{$.Base}}/people/invite/cancel" class="inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="email" value="{{.Email}}"><button class="link small">Cancel</button></form></li>{{end}}</ul>
+{{- end}}
+</div>
+<section class="panel">
+  <h2>Invite someone</h2>
+  <form method="post" action="{{.Base}}/people/invite" class="stack">
+    {{template "csrf" .}}
+    <label class="field"><span>Email</span><input type="email" name="email" required></label>
+    <label class="field"><span>Role</span><select name="role">{{range roles}}<option value="{{.}}" {{if eq . "author"}}selected{{end}}>{{roleLabel .}}</option>{{end}}</select></label>
+    <button class="btn btn--primary">Invite</button>
+  </form>
+  <dl class="small kv">{{range roles}}<dt>{{roleLabel .}}</dt><dd>{{roleHelp .}}</dd>{{end}}</dl>
+  <p class="small muted">Site admins and editors must turn on two-factor authentication.</p>
+</section>
+</div>
+{{end}}

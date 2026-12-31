@@ -1,0 +1,15 @@
+{{define "content"}}
+<h1>Suggestions</h1>
+<nav class="tabs">
+  {{- range (list "pending" "accepted" "partial" "rejected")}}<a href="?status={{.}}" {{if eq $.D.Status .}}aria-current="page"{{end}}>{{.}}</a>{{end}}
+</nav>
+{{- if .D.List}}
+<table class="table">
+  <thead><tr><th>#</th><th>Entry</th><th>By</th><th>Changes</th><th>When</th></tr></thead>
+  <tbody>{{range .D.List}}<tr>
+    <td><a href="{{$.Base}}/suggestions/{{.ID}}">#{{.ID}}</a></td>
+    <td><a href="{{$.Base}}/entries/{{.EntryID}}">{{.EntryTitle}}</a>{{with .Reason}}<div class="muted small">{{.}}</div>{{end}}</td>
+    <td>{{$.Actor .Actor}}</td><td>{{len .Ops}} ops</td><td class="muted small">{{ago .CreatedAt}}</td></tr>{{end}}</tbody>
+</table>
+{{- else}}<p class="muted">No {{.D.Status}} suggestions.</p>{{end}}
+{{end}}

@@ -1,0 +1,27 @@
+<header class="masthead">
+  <div class="wrap masthead__top">
+    <a class="brand" href="{{.Site.URL}}/">{{.Site.Title}}</a>
+    {{- with .Site.Tagline}}<p class="masthead__tag">{{.}}</p>{{end}}
+  </div>
+  {{- with .Site.Menu}}
+  <nav class="navbar" aria-label="Primary">
+    <ul class="wrap">
+      {{- range .}}
+      <li><a href="{{.URL}}">{{.Label}}</a></li>
+      {{- end}}
+    </ul>
+  </nav>
+  {{- end}}
+  {{- if and .Widgets (index .Site.Options "ticker")}}{{with .Widgets.Recent}}
+  <div class="ticker">
+    <div class="wrap ticker__inner">
+      <span class="ticker__label">Latest</span>
+      <ul>
+        {{- range $i, $e := .}}{{if lt $i 5}}
+        <li><a href="{{$e.URL}}">{{$e.Title}}</a></li>
+        {{- end}}{{end}}
+      </ul>
+    </div>
+  </div>
+  {{- end}}{{end}}
+</header>

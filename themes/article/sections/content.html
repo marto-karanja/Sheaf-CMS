@@ -1,0 +1,8 @@
+<section class="content content--{{.Variant}}" id="{{.ID}}">
+  <div class="{{if eqs .Variant "wide"}}wrap{{else}}wrap-narrow{{end}}">
+    {{- with .Data.title}}
+    <h2>{{.}}</h2>
+    {{- end}}
+    {{.Inner}}
+  </div>
+</section>

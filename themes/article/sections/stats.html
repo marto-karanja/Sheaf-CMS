@@ -1,0 +1,13 @@
+<section class="stats" id="{{.ID}}">
+  <div class="wrap">
+    {{- with .Data.title}}
+    <h2 class="stats__title">{{.}}</h2>
+    {{- end}}
+    <dl class="stats__grid">
+      {{- range list .Data.items}}
+      <div class="stat"><dd>{{str .value}}</dd><dt>{{str .label}}</dt></div>
+      {{- end}}
+    </dl>
+    {{.Inner}}
+  </div>
+</section>

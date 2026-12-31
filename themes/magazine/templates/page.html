@@ -1,0 +1,14 @@
+{{define "main"}}
+<div class="wrap">
+  <div class="layout">
+    <article class="entry layout__main">
+      <header class="entry__header"><h1>{{.Entry.Title}}</h1></header>
+      <div class="prose">
+{{.Entry.HTML}}
+      </div>
+      {{template "partials/comments" $}}
+    </article>
+    {{template "partials/sidebar" .}}
+  </div>
+</div>
+{{end}}

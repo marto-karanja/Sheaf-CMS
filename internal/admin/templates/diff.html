@@ -1,0 +1,28 @@
+{{define "content"}}
+{{- $e := .D.E}}
+<div class="head">
+  <h1>Version {{.D.V}} <span class="muted">of</span> <a href="{{.Base}}/entries/{{$e.ID}}">{{$e.Title}}</a></h1>
+  {{- if and .D.CanEdit (ne .D.V $e.Version)}}
+  <form method="post" action="{{.Base}}/entries/{{$e.ID}}/revisions/{{.D.V}}/restore">{{template "csrf" .}}
+    <button class="btn btn--primary" data-confirm="Make version {{.D.V}} current again? This adds a new version; nothing is lost.">Restore this version</button></form>
+  {{- end}}
+</div>
+<p class="muted">{{if eq .D.Against "current"}}What restoring would change, from the {{.D.Label}} to version {{.D.V}}{{else}}Changes from {{.D.Label}} to version {{.D.V}}{{end}}
+  {{- with .D.Info.Actor}} · by {{$.Actor .}}{{end}}{{with .D.Info.Reason}} · “{{.}}”{{end}}{{if not .D.Info.CreatedAt.IsZero}} · {{date .D.Info.CreatedAt}}{{end}}</p>
+<p class="small">
+  {{- with .D.Stats}}<span class="diff-stat diff-stat--added">{{or .added 0}} added</span> <span class="diff-stat diff-stat--removed">{{or .removed 0}} removed</span> <span class="diff-stat diff-stat--changed">{{or .changed 0}} changed</span> <span class="diff-stat">{{or .moved 0}} moved</span>{{end}}
+  · <a href="?against={{if eq .D.Against "current"}}prev{{else}}current{{end}}">{{if eq .D.Against "current"}}Show changes from the previous version{{else}}Compare with the current version{{end}}</a>
+</p>
+{{- if ne .D.OldTitle .D.NewTitle}}<p class="diff-title">Title: {{wordDiff .D.OldTitle .D.NewTitle}}</p>{{end}}
+<div class="diff">
+  {{- range .D.Rows}}
+  {{- if or (ne .Kind "same") (not $.D.OnlyChanges)}}
+  <div class="diff__row diff__row--{{.Kind}}" style="--depth: {{.Depth}}">
+    <span class="diff__type">{{.Type}}{{if ne .Kind "same"}} · {{.Kind}}{{end}}</span>
+    <div class="diff__text">{{safeHTML .HTML}}</div>
+    {{- with .Props}}<ul class="diff__props">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  </div>
+  {{- end}}
+  {{- end}}
+</div>
+{{end}}

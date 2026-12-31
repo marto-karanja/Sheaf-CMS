@@ -1,0 +1,14 @@
+{{define "content"}}
+<section class="auth">
+  <h1>Two-factor check</h1>
+  <p>Enter the 6-digit code from your authenticator app.</p>
+  {{with .D.Error}}<p class="flash flash--error" role="alert">{{.}}</p>{{end}}
+  <form method="post" action="/admin/login/2fa" class="stack">
+    {{template "csrf" .}}
+    <input type="hidden" name="next" value="{{.D.Next}}">
+    <label class="field"><span>Code</span><input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" autocomplete="one-time-code" required autofocus></label>
+    <button class="btn btn--primary">Verify</button>
+  </form>
+  <form method="post" action="/admin/logout" class="inline">{{template "csrf" .}}<button class="link">Use another account</button></form>
+</section>
+{{end}}

@@ -1,0 +1,39 @@
+{{define "content"}}
+{{- $q := .D.Query}}
+<div class="head">
+  <h1>Media</h1>
+  {{- if .Can "upload"}}
+  <form method="post" action="{{.Base}}/media/upload" enctype="multipart/form-data" class="inline-form">
+    {{template "csrf" .}}
+    <input type="file" name="file" required aria-label="File">
+    <input name="alt" placeholder="Alt text" aria-label="Alt text">
+    <button class="btn btn--primary">Upload</button>
+  </form>
+  {{- end}}
+</div>
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{$q.Get "q"}}" placeholder="Search file names, alt text" aria-label="Search">
+  <select name="filter" aria-label="Filter">
+    <option value="">All files</option>
+    <option value="noalt" {{if eq ($q.Get "filter") "noalt"}}selected{{end}}>Images without alt text</option>
+    <option value="unused" {{if eq ($q.Get "filter") "unused"}}selected{{end}}>Unused files</option>
+  </select>
+  <button class="btn btn--small">Show</button>
+  <span class="muted small">{{.D.Total}} files</span>
+</form>
+<ul class="media-grid">
+  {{- range .D.List}}
+  <li>
+    <a href="{{$.Base}}/media/{{.ID}}" title="{{.Path}}">
+      {{- if .IsImage}}<img src="{{.Path}}" alt="{{.Alt}}" loading="lazy">{{else}}<span class="file">{{.Mime}}</span>{{end}}
+    </a>
+    <form hx-post="{{$.Base}}/media/{{.ID}}" hx-target="find .saved" hx-trigger="change" class="media-alt">
+      <input name="alt" value="{{.Alt}}" placeholder="Alt text" aria-label="Alt text for {{.Name}}" {{if not ($.Can "upload")}}disabled{{end}}>
+      <input type="hidden" name="caption" value="{{.Caption}}"><span class="saved small"></span>
+    </form>
+    <div class="muted small ellipsis">{{.Name}}</div>
+  </li>
+  {{- end}}
+</ul>
+{{template "pager" (dict "Page" .D.Page "Pages" .D.Pages "Query" (qs $q "page"))}}
+{{end}}

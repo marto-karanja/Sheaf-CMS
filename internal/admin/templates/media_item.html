@@ -1,0 +1,30 @@
+{{define "content"}}
+{{- $m := .D.M}}
+<div class="head"><h1>{{$m.Name}}</h1><a class="btn btn--ghost btn--small" href="{{.Base}}/media">← Media</a></div>
+<div class="grid2">
+  <div>{{if $m.IsImage}}<img class="media-big" src="{{$m.Path}}" alt="{{$m.Alt}}">{{else}}<p><a href="{{$m.Path}}">{{$m.Path}}</a></p>{{end}}</div>
+  <div class="stack">
+    <dl class="kv small">
+      <dt>URL</dt><dd class="mono break">{{$m.Path}}</dd>
+      <dt>Type</dt><dd>{{$m.Mime}}</dd>
+      {{if $m.Width}}<dt>Size</dt><dd>{{$m.Width}} × {{$m.Height}} px</dd>{{end}}
+      <dt>File</dt><dd>{{bytes .D.Size}}</dd>
+      <dt>Added</dt><dd>{{date $m.CreatedAt}}</dd>
+    </dl>
+    <form method="post" class="stack">
+      {{template "csrf" .}}
+      <label class="field"><span>Alt text</span><input name="alt" value="{{$m.Alt}}" maxlength="500" {{if not (.Can "upload")}}disabled{{end}}></label>
+      <label class="field"><span>Caption</span><textarea name="caption" rows="2" {{if not (.Can "upload")}}disabled{{end}}>{{$m.Caption}}</textarea></label>
+      {{if .Can "upload"}}<button class="btn">Save</button>{{end}}
+    </form>
+    <h2 class="small">Used in</h2>
+    {{- if .D.Used}}<ul class="mini">{{range .D.Used}}<li><a href="{{$.Base}}/entries/{{.ID}}">{{.Title}}</a> {{template "status" .Status}}</li>{{end}}</ul>
+    {{- else}}<p class="muted small">Not used in any entry.</p>{{end}}
+    {{- if .Can "edit_any"}}
+    <form method="post" action="{{.Base}}/media/{{$m.ID}}/delete">{{template "csrf" .}}
+      {{if .D.Used}}<input type="hidden" name="force" value="1">{{end}}
+      <button class="btn btn--danger btn--small" data-confirm="Delete this file{{if .D.Used}} even though entries use it{{end}}?">Delete file</button></form>
+    {{- end}}
+  </div>
+</div>
+{{end}}

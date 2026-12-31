@@ -1,0 +1,48 @@
+{{- /* Comments: shown on posts and pages. Data is .Discussion (nil = none). */ -}}
+{{- with .Discussion}}{{if or .Open .Count}}
+<section class="comments wrap-narrow" id="comments" aria-labelledby="comments-title">
+  <h2 id="comments-title">{{if .Count}}{{.Count}} {{if eq .Count 1}}comment{{else}}comments{{end}}{{else}}Comments{{end}}</h2>
+  <p class="comments__held" id="comment-held" role="status">Thanks! Your comment is awaiting moderation.</p>
+  {{- if .Threads}}
+  <ol class="comments__list">
+    {{- range .Threads}}{{template "partials/comment" .}}{{end}}
+  </ol>
+  {{- end}}
+  {{- if gt .Pages 1}}
+  <nav class="pager" aria-label="Comment pages">
+    {{- if .PrevURL}}<a href="{{.PrevURL}}">← Earlier comments</a>{{end}}
+    <span class="pager__count">Page {{.Page}} of {{.Pages}}</span>
+    {{- if .NextURL}}<a href="{{.NextURL}}">Later comments →</a>{{end}}
+  </nav>
+  {{- end}}
+  {{- if .Open}}
+  <form class="comment-form" id="respond" method="post" action="{{.Action}}">
+    <h3 id="reply-title">Leave a comment</h3>
+    <p class="meta">Your email is not published. First comments are held for moderation.</p>
+    <input type="hidden" name="entry_id" value="{{.EntryID}}">
+    <input type="hidden" name="parent_id" value="0" id="comment-parent">
+    <input type="hidden" name="sheaf_js" value="" data-v="{{.JSValue}}">
+    <p class="comment-form__trap" aria-hidden="true"><label>Leave empty <input name="website2" tabindex="-1" autocomplete="off"></label></p>
+    <p><label for="c-comment">Comment</label><textarea id="c-comment" name="comment" rows="6" maxlength="5000" required></textarea></p>
+    <div class="comment-form__row">
+      <p><label for="c-author">Name</label><input id="c-author" name="author" maxlength="80" autocomplete="name" required></p>
+      <p><label for="c-email">Email</label><input id="c-email" name="email" type="email" maxlength="254" autocomplete="email" required></p>
+      <p><label for="c-url">Website <span class="meta">(optional)</span></label><input id="c-url" name="url" type="url" maxlength="300" autocomplete="url"></p>
+    </div>
+    <p><button class="btn btn--primary" type="submit">Post comment</button> <a href="#respond" class="comment-form__cancel" id="cancel-reply" hidden>Cancel reply</a></p>
+  </form>
+  <script>
+  (function(){var f=document.getElementById("respond");if(!f)return;var j=f.querySelector("[name=sheaf_js]");
+  f.addEventListener("focusin",function(){j.value=j.getAttribute("data-v")},{once:true});
+  var p=document.getElementById("comment-parent"),c=document.getElementById("cancel-reply"),t=document.getElementById("reply-title");
+  document.addEventListener("click",function(e){var a=e.target.closest("[data-reply]");if(!a)return;e.preventDefault();
+  p.value=a.getAttribute("data-reply");t.textContent="Reply to "+a.getAttribute("data-name");c.hidden=false;
+  a.closest("li").appendChild(f);f.querySelector("textarea").focus()});
+  c.addEventListener("click",function(e){e.preventDefault();p.value="0";t.textContent="Leave a comment";c.hidden=true;
+  document.getElementById("comments").appendChild(f)})})();
+  </script>
+  {{- else}}
+  <p class="meta">Comments are closed.</p>
+  {{- end}}
+</section>
+{{- end}}{{end}}

@@ -1,0 +1,12 @@
+<section class="logos" id="{{.ID}}">
+  <div class="wrap">
+    {{- with .Data.title}}
+    <p class="logos__title">{{.}}</p>
+    {{- end}}
+    <ul class="logos__list">
+      {{- range list .Data.items}}
+      <li>{{if .href}}<a href="{{.href}}" rel="noopener">{{end}}{{if .src}}<img src="{{.src}}" alt="{{str .name}}" loading="lazy" height="40">{{else}}<span>{{str .name}}</span>{{end}}{{if .href}}</a>{{end}}</li>
+      {{- end}}
+    </ul>
+  </div>
+</section>

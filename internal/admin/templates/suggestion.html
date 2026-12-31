@@ -1,0 +1,39 @@
+{{define "content"}}
+{{- $s := .D.S}}
+<div class="head">
+  <h1>Suggestion #{{$s.ID}} <span class="muted">on</span> <a href="{{.Base}}/entries/{{.D.E.ID}}">{{.D.E.Title}}</a></h1>
+  {{template "status" $s.Status}}
+</div>
+<p class="muted">By {{.Actor $s.Actor}} · {{date $s.CreatedAt}}{{with $s.Reason}} · “{{.}}”{{end}}{{if .D.Stale}} · written against version {{$s.BaseVersion}}; the entry is now at version {{.D.E.Version}}{{end}}</p>
+{{- with .D.ApplyErr}}<p class="flash flash--error">These changes no longer apply cleanly: {{.}}</p>{{end}}
+<form method="post" class="stack">
+  {{template "csrf" .}}
+  <section class="panel">
+    <h2>Changes</h2>
+    {{- range .D.Groups}}
+    <label class="check suggestion-group">
+      {{- if $.D.CanDecide}}<input type="checkbox" name="blocks" value="{{.Subject}}" checked>{{end}}
+      <span><strong>{{if eq .Subject "meta"}}Entry fields{{else}}Block {{.Subject}}{{end}}</strong>
+      <ul class="small">{{range .Summary}}<li>{{.}}</li>{{end}}</ul></span>
+    </label>
+    {{- end}}
+  </section>
+  {{- if .D.CanDecide}}
+  <div class="row">
+    <button class="btn btn--primary" name="decision" value="accept_all">Accept all</button>
+    <button class="btn" name="decision" value="accept">Accept selected</button>
+    <button class="btn btn--danger" name="decision" value="reject" data-confirm="Reject this suggestion?">Reject</button>
+  </div>
+  {{- end}}
+</form>
+{{- if .D.Rows}}
+<h2>Preview of the result</h2>
+<div class="diff">
+  {{- range .D.Rows}}{{if ne .Kind "same"}}
+  <div class="diff__row diff__row--{{.Kind}}" style="--depth: {{.Depth}}">
+    <span class="diff__type">{{.Type}} · {{.Kind}}</span><div class="diff__text">{{safeHTML .HTML}}</div>
+    {{- with .Props}}<ul class="diff__props">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  </div>{{end}}{{end}}
+</div>
+{{- end}}
+{{end}}

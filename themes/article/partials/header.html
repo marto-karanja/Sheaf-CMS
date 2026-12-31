@@ -1,0 +1,14 @@
+<header class="site-header">
+  <div class="wrap site-header__inner">
+    <a class="brand" href="{{.Site.URL}}/">{{.Site.Title}}</a>
+    {{- with .Site.Menu}}
+    <nav class="nav" aria-label="Primary">
+      <ul>
+        {{- range .}}
+        <li><a href="{{.URL}}">{{.Label}}</a></li>
+        {{- end}}
+      </ul>
+    </nav>
+    {{- end}}
+  </div>
+</header>

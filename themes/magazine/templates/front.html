@@ -1,0 +1,23 @@
+{{define "main"}}
+<div class="wrap">
+  <div class="layout">
+    <div class="layout__main">
+      <header class="intro"><h1>{{.FrontHeading}}</h1></header>
+      <div class="prose">
+{{.Entry.HTML}}
+      </div>
+      {{- with .Widgets}}{{with .Recent}}
+      <section class="latest">
+        <h2>Latest articles</h2>
+        <div class="cards">
+          {{- range .}}
+          {{template "partials/card" .}}
+          {{- end}}
+        </div>
+      </section>
+      {{- end}}{{end}}
+    </div>
+    {{template "partials/sidebar" .}}
+  </div>
+</div>
+{{end}}

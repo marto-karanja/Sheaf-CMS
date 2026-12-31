@@ -1,0 +1,47 @@
+{{define "content"}}
+<h1>Your account</h1>
+<div class="grid2">
+<section class="panel">
+  <h2>Profile</h2>
+  <form method="post" class="stack">
+    {{template "csrf" .}}<input type="hidden" name="action" value="profile">
+    <label class="field"><span>Name</span><input name="name" value="{{.User.Name}}" required></label>
+    <label class="field"><span>Email</span><input value="{{.User.Email}}" disabled></label>
+    <label class="field"><span>Notification emails</span>
+      <select name="digest">
+        <option value="instant" {{if eq .User.Digest "instant"}}selected{{end}}>As they happen</option>
+        <option value="daily" {{if eq .User.Digest "daily"}}selected{{end}}>Daily digest</option>
+        <option value="off" {{if eq .User.Digest "off"}}selected{{end}}>Off (inbox only)</option>
+      </select>
+      <small>Email delivery starts once a mail provider is configured; the inbox works now.</small></label>
+    <button class="btn">Save profile</button>
+  </form>
+</section>
+<section class="panel">
+  <h2>Password</h2>
+  <form method="post" class="stack">
+    {{template "csrf" .}}<input type="hidden" name="action" value="password">
+    <label class="field"><span>Current password</span><input type="password" name="current" required autocomplete="current-password"></label>
+    <label class="field"><span>New password</span><input type="password" name="new" minlength="10" required autocomplete="new-password"></label>
+    <label class="field"><span>Repeat new password</span><input type="password" name="new2" minlength="10" required autocomplete="new-password"></label>
+    <button class="btn">Change password</button>
+  </form>
+</section>
+<section class="panel">
+  <h2>Two-factor authentication</h2>
+  {{- if .User.TOTPEnabled}}
+  <p>✓ On. Codes come from your authenticator app.</p>
+  {{- if not .D.Needs2FA}}
+  <form method="post" class="stack">
+    {{template "csrf" .}}<input type="hidden" name="action" value="disable2fa">
+    <label class="field"><span>Current code, to turn it off</span><input name="code" inputmode="numeric" required></label>
+    <button class="btn btn--danger">Turn off</button>
+  </form>
+  {{- else}}<p class="muted small">Your role requires it, so it cannot be turned off.</p>{{end}}
+  {{- else}}
+  <p>Off.{{if .D.Needs2FA}} <strong>Your role requires it.</strong>{{end}}</p>
+  <a class="btn btn--primary" href="/admin/account/2fa">Set up</a>
+  {{- end}}
+</section>
+</div>
+{{end}}

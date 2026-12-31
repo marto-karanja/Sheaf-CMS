@@ -1,0 +1,70 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{.Title}}{{with .SiteTitle}} · {{.}}{{end}} · Admin</title>
+<link rel="stylesheet" href="{{.Asset "admin.css"}}">
+{{block "head" .}}{{end}}
+</head>
+<body class="{{if .Wide}}is-wide{{end}}"{{with .CSRF}} hx-headers='{"X-CSRF-Token": "{{.}}"}'{{end}}>
+<a class="skip" href="#main">Skip to content</a>
+{{- if .User}}
+<header class="top">
+  <a class="top__brand" href="/admin/">sheaf</a>
+  {{- if .Sites}}
+  <details class="switcher">
+    <summary>{{if .Site}}{{.SiteTitle}}{{else}}Choose a site{{end}}</summary>
+    <ul>
+      {{- range .Sites}}
+      <li><a href="/admin/s/{{.Name}}/"{{if .Current}} aria-current="page"{{end}}>{{.Title}} <small>{{roleLabel .Role}}</small></a></li>
+      {{- end}}
+    </ul>
+  </details>
+  {{- end}}
+  {{- if .Site}}<a class="top__view" href="//{{.Site.PrimaryDomain}}/" target="_blank" rel="noopener">View site ↗</a>{{end}}
+  <span class="top__spacer"></span>
+  <a class="top__inbox" href="/admin/notifications" aria-label="Notifications{{if .Unread}}, {{.Unread}} unread{{end}}">Inbox{{if .Unread}} <b class="badge">{{.Unread}}</b>{{end}}</a>
+  <a href="/admin/account">{{.User.Name}}</a>
+  <form method="post" action="/admin/logout" class="inline"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="link">Log out</button></form>
+</header>
+{{- end}}
+<div class="shell">
+  {{- if .Site}}
+  <nav class="side" aria-label="Site admin">
+    <a href="{{.Base}}/" {{if eq .Nav "dashboard"}}aria-current="page"{{end}}>Dashboard</a>
+    {{- if .Can "read"}}
+    <a href="{{.Base}}/entries?type=post" {{if eq .Nav "entries"}}aria-current="page"{{end}}>Entries</a>
+    <a href="{{.Base}}/suggestions" {{if eq .Nav "suggestions"}}aria-current="page"{{end}}>Suggestions</a>
+    <a href="{{.Base}}/media" {{if eq .Nav "media"}}aria-current="page"{{end}}>Media</a>
+    {{- end}}
+    {{- if .Can "moderate"}}<a href="{{.Base}}/comments" {{if eq .Nav "comments"}}aria-current="page"{{end}}>Comments</a>{{end}}
+    {{- if .Can "read"}}<a href="{{.Base}}/terms" {{if eq .Nav "terms"}}aria-current="page"{{end}}>Categories &amp; tags</a>{{end}}
+    {{- if .Can "structure"}}
+    <a href="{{.Base}}/menus" {{if eq .Nav "menus"}}aria-current="page"{{end}}>Menus</a>
+    <a href="{{.Base}}/redirects" {{if eq .Nav "redirects"}}aria-current="page"{{end}}>Redirects &amp; 404s</a>
+    {{- end}}
+    {{- if .Can "settings"}}
+    <a href="{{.Base}}/appearance" {{if eq .Nav "appearance"}}aria-current="page"{{end}}>Appearance</a>
+    <a href="{{.Base}}/import" {{if eq .Nav "import"}}aria-current="page"{{end}}>Import</a>
+    <a href="{{.Base}}/agents" {{if eq .Nav "agents"}}aria-current="page"{{end}}>Agents</a>
+    {{- end}}
+    {{- if .Can "members"}}<a href="{{.Base}}/people" {{if eq .Nav "people"}}aria-current="page"{{end}}>People</a>{{end}}
+    {{- if .Can "settings"}}
+    <a href="{{.Base}}/settings" {{if eq .Nav "settings"}}aria-current="page"{{end}}>Settings</a>
+    <a href="{{.Base}}/audit" {{if eq .Nav "audit"}}aria-current="page"{{end}}>Activity log</a>
+    {{- end}}
+    <p class="side__role">You are {{roleLabel .Role}}</p>
+  </nav>
+  {{- end}}
+  <main id="main" class="main">
+    <div id="flash">{{with .Msg}}<div class="flash" role="status">{{.}}</div>{{end}}</div>
+    {{template "content" .}}
+  </main>
+</div>
+<script src="{{.Asset "htmx.min.js"}}"></script>
+<script src="{{.Asset "admin.js"}}"></script>
+{{block "scripts" .}}{{end}}
+</body>
+</html>{{end}}

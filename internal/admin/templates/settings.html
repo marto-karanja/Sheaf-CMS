@@ -1,0 +1,44 @@
+{{define "content"}}
+{{- $s := .D.S}}
+<h1>Settings</h1>
+<form method="post" class="settings stack">
+  {{template "csrf" .}}
+  <section class="panel">
+    <h2>Site</h2>
+    <label class="field"><span>Title</span><input name="title" value="{{$s.Title}}" required></label>
+    <label class="field"><span>Tagline</span><input name="tagline" value="{{$s.Tagline}}"></label>
+    <label class="field"><span>Description (home page meta description)</span><textarea name="description" rows="2">{{$s.Description}}</textarea></label>
+    <div class="grid2">
+      <label class="field"><span>Language</span><input name="language" value="{{$s.Language}}" pattern="[a-zA-Z-]{2,10}"></label>
+      <label class="field"><span>Organization (for structured data)</span><input name="organization" value="{{$s.Organization}}"></label>
+    </div>
+    <p class="small muted">Domains: {{join .D.Domains ", "}} (managed with <code>sheaf site</code>).</p>
+  </section>
+  <section class="panel">
+    <h2>Reading</h2>
+    <div class="grid2">
+      <label class="field"><span>Home page shows</span><select name="front_page"><option value="">Latest posts</option>
+        {{- range .D.Pages}}<option value="{{.Slug}}" {{if eq .Slug $s.FrontPage}}selected{{end}}>{{.Title}}</option>{{end}}</select></label>
+      <label class="field"><span>Posts page (when the home page is a page)</span><select name="posts_page"><option value="">None</option>
+        {{- range .D.Pages}}<option value="{{.Slug}}" {{if eq .Slug $s.PostsPage}}selected{{end}}>{{.Title}}</option>{{end}}</select></label>
+      <label class="field"><span>Posts per page</span><input type="number" name="posts_per_page" min="1" max="100" value="{{$s.PostsPerPage}}"></label>
+      <label class="field"><span>Permalink pattern</span><input name="permalink" value="{{$s.Permalink}}" class="mono">
+        <small>Changing it changes post URLs. Add redirects for the old ones.</small></label>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>Comments</h2>
+    <label class="check"><input type="checkbox" name="comments_disabled" value="1" {{if $s.Comments.Disabled}}checked{{end}}> Turn comments off on the whole site</label>
+    <label class="check"><input type="checkbox" name="comments_hold_all" value="1" {{if $s.Comments.HoldAll}}checked{{end}}> Hold every comment for approval (otherwise people with an approved comment are trusted)</label>
+    <div class="grid2">
+      <label class="field"><span>Close comments after (days, 0 = never)</span><input type="number" name="comments_close_days" min="0" value="{{$s.Comments.CloseAfterDays}}"></label>
+      <label class="field"><span>Comments per page (0 = all)</span><input type="number" name="comments_per_page" min="0" value="{{$s.Comments.PerPage}}"></label>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>robots.txt</h2>
+    <textarea name="robots_txt" rows="6" class="mono" spellcheck="false" placeholder="Leave empty for the default (allow all, with the sitemap)">{{$s.Robots}}</textarea>
+  </section>
+  <div><button class="btn btn--primary">Save settings</button></div>
+</form>
+{{end}}

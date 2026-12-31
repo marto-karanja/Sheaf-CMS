@@ -1,0 +1,19 @@
+{{define "content"}}
+<div class="head">
+  <h1>Notifications</h1>
+  <form method="post" action="/admin/notifications/read">{{template "csrf" .}}<button class="btn btn--small">Mark all read</button></form>
+</div>
+{{- if .D.List}}
+<ul class="notes-list">
+  {{- range .D.List}}
+  <li class="{{if not .Read}}is-unread{{end}}">
+    <form method="post" action="/admin/notifications/read" class="inline">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="to" value="{{.Link}}">
+      <button class="link strong">{{.Title}}</button>
+    </form>
+    <span class="muted small">{{.Site}} · {{ago .CreatedAt}}</span>
+  </li>
+  {{- end}}
+</ul>
+{{- else}}<p class="muted">No notifications.</p>{{end}}
+{{end}}

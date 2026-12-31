@@ -1,0 +1,39 @@
+{{define "main"}}
+<article class="entry">
+  <header class="entry__header wrap-narrow">
+    {{- if .Entry.Categories}}{{with index .Entry.Categories 0}}
+    <a class="entry__cat" href="{{.URL}}">{{.Name}}</a>
+    {{- end}}{{end}}
+    <h1>{{.Entry.Title}}</h1>
+    <p class="meta">
+      {{- if and .Entry.Author (index .Site.Options "show_author")}}By {{.Entry.Author}} · {{end -}}
+      <time datetime="{{isodate .Entry.Published}}">{{date .Entry.Published "January 2, 2006"}}</time> · {{.Entry.ReadingMinutes}} min read
+    </p>
+  </header>
+  {{- if .Entry.FeaturedImage}}
+  <figure class="entry__hero wrap-narrow"><img src="{{.Entry.FeaturedImage}}" alt="" fetchpriority="high" decoding="async"></figure>
+  {{- end}}
+  {{- if .Entry.ShowTOC}}
+  <nav class="toc wrap-narrow" aria-label="Contents">
+    <details open>
+      <summary>Contents</summary>
+      <ol>
+        {{- range .Entry.TOC}}
+        <li class="toc__l{{.Level}}"><a href="#{{.Anchor}}">{{.Text}}</a></li>
+        {{- end}}
+      </ol>
+    </details>
+  </nav>
+  {{- end}}
+  <div class="prose wrap-narrow">
+{{.Entry.HTML}}
+  </div>
+  {{- with .Entry.Tags}}
+  <footer class="entry__tags wrap-narrow">
+    <span>Tags:</span>
+    {{- range .}} <a href="{{.URL}}" rel="tag">{{.Name}}</a>{{end}}
+  </footer>
+  {{- end}}
+</article>
+{{template "partials/comments" .}}
+{{end}}

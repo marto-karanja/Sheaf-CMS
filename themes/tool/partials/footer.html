@@ -1,0 +1,28 @@
+<footer class="site-footer">
+  <div class="wrap footer-cols">
+    <div>
+      <p class="site-footer__brand">{{.Site.Title}}</p>
+      {{- with .Site.Tagline}}<p>{{.}}</p>{{end}}
+    </div>
+    {{- with .Widgets}}{{with .Categories}}
+    <div>
+      <p class="footer-head">Topics</p>
+      <ul>
+        {{- range $i, $e := .}}{{if lt $i 6}}
+        <li><a href="{{$e.URL}}">{{$e.Name}}</a></li>
+        {{- end}}{{end}}
+      </ul>
+    </div>
+    {{- end}}{{end}}
+    <div>
+      <p class="footer-head">Company</p>
+      <ul>
+        {{- range .Site.Footer}}
+        <li><a href="{{.URL}}">{{.Label}}</a></li>
+        {{- end}}
+        <li><a href="{{.Site.URL}}/feed/">RSS</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="wrap footer-base"><p>&copy; {{.Year}} {{.Site.Title}}</p></div>
+</footer>

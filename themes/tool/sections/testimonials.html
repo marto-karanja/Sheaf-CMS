@@ -1,0 +1,16 @@
+<section class="testimonials testimonials--{{.Variant}}" id="{{.ID}}">
+  <div class="wrap">
+    {{- with .Data.title}}
+    <h2 class="testimonials__title">{{.}}</h2>
+    {{- end}}
+    <div class="testimonials__grid">
+      {{- range list .Data.items}}
+      <figure class="testimonial">
+        <blockquote><p>{{str .quote}}</p></blockquote>
+        <figcaption>{{str .name}}{{with .role}}, <span>{{.}}</span>{{end}}</figcaption>
+      </figure>
+      {{- end}}
+    </div>
+    {{.Inner}}
+  </div>
+</section>

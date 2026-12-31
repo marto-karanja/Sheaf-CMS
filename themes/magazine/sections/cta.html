@@ -1,0 +1,14 @@
+<section class="cta" id="{{.ID}}">
+  <div class="wrap cta__inner">
+    {{- with .Data.title}}
+    <h2>{{.}}</h2>
+    {{- end}}
+    {{- with .Data.text}}
+    <p>{{.}}</p>
+    {{- end}}
+    {{.Inner}}
+    {{- with .Data.label}}
+    <p><a class="btn btn--light" href="{{str $.Data.href}}">{{.}}</a></p>
+    {{- end}}
+  </div>
+</section>

@@ -1,0 +1,55 @@
+{{define "content"}}
+{{- $q := .D.Query}}
+<h1>Comments</h1>
+<nav class="tabs" aria-label="Status">
+  {{- range (list "pending" "approved" "spam" "trash" "all")}}
+  <a href="?status={{.}}" {{if eq $.D.Status .}}aria-current="page"{{end}}>{{.}}{{with index $.D.Counts .}} <span class="muted">{{.}}</span>{{end}}</a>
+  {{- end}}
+</nav>
+<form class="filters" method="get">
+  <input type="hidden" name="status" value="{{.D.Status}}">
+  <input type="search" name="q" value="{{$q.Get "q"}}" placeholder="Search text and names" aria-label="Search">
+  <input type="email" name="email" value="{{$q.Get "email"}}" placeholder="Commenter email" aria-label="Commenter email">
+  <button class="btn btn--small">Filter</button>
+  {{- with $q.Get "email"}}
+  <a class="btn btn--small btn--ghost" href="{{$.Base}}/comments/export?email={{.}}">Export this person's comments</a>
+  {{- end}}
+</form>
+<form id="cbulk" method="post" action="{{.Base}}/comments/action" class="bulk">
+  {{template "csrf" .}}<input type="hidden" name="return" value="{{qs $q ""}}">
+  <button class="btn btn--small" name="status" value="approved">Approve</button>
+  <button class="btn btn--small btn--ghost" name="status" value="spam">Spam</button>
+  <button class="btn btn--small btn--ghost" name="status" value="trash">Trash</button>
+  {{- if ne .D.Status "pending"}}<button class="btn btn--small btn--ghost" name="status" value="pending">Unapprove</button>{{end}}
+  <label class="check small"><input type="checkbox" data-select-all="ids"> Select all</label>
+  <span class="muted small">{{.D.Total}} comments</span>
+</form>
+<ul class="comment-queue">
+  {{- range .D.List}}
+  <li class="cq cq--{{.Status}}">
+    <label class="check"><input type="checkbox" name="ids" value="{{.ID}}" form="cbulk" aria-label="Select comment {{.ID}}"></label>
+    <div class="cq__body">
+      <div class="small"><strong>{{.AuthorName}}</strong> {{with .Email}}<a class="muted" href="?status=all&email={{.}}">{{.}}</a>{{end}} {{with .URL}}· <span class="muted">{{.}}</span>{{end}}
+        · <span class="muted">{{ago .CreatedAt}}</span> · on <a href="{{$.Base}}/entries/{{.EntryID}}">{{.EntryTitle}}</a>
+        {{- if .ParentID}} · reply to #{{.ParentID}}{{end}} {{template "status" .Status}}</div>
+      <p class="pre">{{.Body}}</p>
+      <details><summary class="small">Reply</summary>
+        <form method="post" action="{{$.Base}}/comments/{{.ID}}/reply" class="stack">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="return" value="{{qs $q ""}}">
+          <textarea name="body" rows="3" required aria-label="Reply"></textarea>
+          <button class="btn btn--small">Post reply{{if eq .Status "pending"}} and approve{{end}}</button>
+        </form></details>
+    </div>
+  </li>
+  {{- end}}
+</ul>
+{{- if not .D.List}}<p class="muted">No {{.D.Status}} comments.</p>{{end}}
+{{template "pager" (dict "Page" .D.Page "Pages" .D.Pages "Query" (qs $q "page"))}}
+<details class="panel"><summary>Delete everything from one commenter</summary>
+  <form method="post" action="{{.Base}}/comments/erase" class="inline-form">{{template "csrf" .}}
+    <input type="email" name="email" required placeholder="email@example.com" aria-label="Email">
+    <button class="btn btn--danger btn--small" data-confirm="Delete every comment from this email? This cannot be undone.">Delete their comments</button>
+  </form>
+  <p class="muted small">For data-deletion requests. Export first if they asked for a copy.</p>
+</details>
+{{end}}

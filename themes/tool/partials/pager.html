@@ -1,0 +1,7 @@
+{{- if and . (gt .Pages 1)}}
+<nav class="pager" aria-label="Pagination">
+  {{- if .PrevURL}}<a class="pager__prev" href="{{.PrevURL}}" rel="prev">← Newer</a>{{end}}
+  <span class="pager__count">Page {{.Page}} of {{.Pages}}</span>
+  {{- if .NextURL}}<a class="pager__next" href="{{.NextURL}}" rel="next">Older →</a>{{end}}
+</nav>
+{{- end}}

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="{{.Site.Language}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Page.Title}}</title>
+{{- with .Page.Description}}
+<meta name="description" content="{{.}}">{{end}}
+{{- with .Page.Canonical}}
+<link rel="canonical" href="{{.}}">{{end}}
+{{- with .Page.Robots}}
+<meta name="robots" content="{{.}}">{{end}}
+{{- with .Page.PrevURL}}
+<link rel="prev" href="{{.}}">{{end}}
+{{- with .Page.NextURL}}
+<link rel="next" href="{{.}}">{{end}}
+<meta property="og:type" content="{{.Page.OGType}}">
+<meta property="og:title" content="{{.Page.Title}}">
+<meta property="og:site_name" content="{{.Site.Title}}">
+{{- with .Page.Description}}
+<meta property="og:description" content="{{.}}">{{end}}
+{{- with .Page.Canonical}}
+<meta property="og:url" content="{{.}}">{{end}}
+{{- with .Page.OGImage}}
+<meta property="og:image" content="{{.}}">
+<meta name="twitter:card" content="summary_large_image">
+{{- else}}
+<meta name="twitter:card" content="summary">{{end}}
+<link rel="alternate" type="application/rss+xml" title="{{.Site.Title}}" href="{{.Page.FeedURL}}">
+{{- with .Page.MarkdownURL}}
+<link rel="alternate" type="text/markdown" href="{{.}}">{{end}}
+<style>{{.CSS}}</style>
+{{.Page.JSONLD -}}
+</head>
+<body class="kind-{{.Kind}}">
+<a class="skip" href="#main">Skip to content</a>
+{{template "partials/header" .}}
+<main id="main">
+{{template "main" .}}
+</main>
+{{template "partials/footer" .}}
+</body>
+</html>

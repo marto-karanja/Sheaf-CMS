@@ -1,0 +1,22 @@
+<section class="compare" id="{{.ID}}">
+  <div class="wrap">
+    {{- with .Data.title}}
+    <h2>{{.}}</h2>
+    {{- end}}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col"><span class="visually-hidden">Feature</span></th>
+          {{- range list .Data.columns}}<th scope="col">{{.}}</th>{{end}}</tr>
+        </thead>
+        <tbody>
+          {{- range list .Data.rows}}
+          <tr><th scope="row">{{str .label}}</th>
+          {{- range list .values}}<td>{{.}}</td>{{end}}</tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    {{.Inner}}
+  </div>
+</section>

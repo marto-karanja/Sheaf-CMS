@@ -1,0 +1,26 @@
+<section class="pricing" id="{{.ID}}">
+  <div class="wrap">
+    {{- with .Data.title}}
+    <h2 class="pricing__title">{{.}}</h2>
+    {{- end}}
+    <div class="pricing__grid">
+      {{- range list .Data.items}}
+      <div class="plan{{if .highlight}} plan--highlight{{end}}">
+        <h3>{{str .name}}</h3>
+        <p class="plan__price"><strong>{{str .price}}</strong>{{with .period}} <span>/ {{.}}</span>{{end}}</p>
+        {{- with list .features}}
+        <ul>
+          {{- range .}}
+          <li>{{.}}</li>
+          {{- end}}
+        </ul>
+        {{- end}}
+        {{- with .cta_label}}
+        <p><a class="btn btn--primary" href="{{str $.Data.cta_href}}">{{.}}</a></p>
+        {{- end}}
+      </div>
+      {{- end}}
+    </div>
+    {{.Inner}}
+  </div>
+</section>

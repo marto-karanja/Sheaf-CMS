@@ -1,0 +1,13 @@
+<article class="lead">
+  {{- if .FeaturedImage}}
+  <a class="lead__img" href="{{.URL}}" tabindex="-1" aria-hidden="true"><img src="{{.FeaturedImage}}" alt="" fetchpriority="high" decoding="async"></a>
+  {{- end}}
+  <div class="lead__body">
+    {{- if .Categories}}{{with index .Categories 0}}
+    <a class="card__cat" href="{{.URL}}">{{.Name}}</a>
+    {{- end}}{{end}}
+    <h2 class="lead__title"><a href="{{.URL}}">{{.Title}}</a></h2>
+    {{- with .Excerpt}}<p class="lead__excerpt">{{.}}</p>{{end}}
+    <p class="meta">{{with .Author}}{{.}} · {{end}}<time datetime="{{isodate .Published}}">{{date .Published "January 2, 2006"}}</time></p>
+  </div>
+</article>

@@ -1,0 +1,215 @@
+{{define "head"}}<link rel="stylesheet" href="{{.Asset "editor.css"}}"><style>{{.D.TokensCSS | safeCSS}}</style>{{end}}
+{{define "content"}}
+{{- $e := .D.E}}
+<div class="ed-top">
+  <a class="ed-back" href="{{.Base}}/entries?type={{$e.Type}}" aria-label="Back to entries">←</a>
+  <input id="entry-title" class="ed-title" value="{{$e.Title}}" aria-label="Title" {{if eq .D.Mode "read"}}readonly{{end}} maxlength="300">
+  {{template "status" $e.Status}}
+  <span id="presence" class="presence" aria-live="polite"></span>
+  <span id="save-status" class="save-status" aria-live="polite"></span>
+  <span class="ed-actions">
+    <a class="btn btn--ghost btn--small" href="{{.Base}}/entries/{{$e.ID}}/preview" target="_blank" rel="noopener">Preview</a>
+    {{- if eq .D.Mode "edit"}}
+    <button id="save-btn" class="btn btn--small" type="button" title="Ctrl+S">Save</button>
+    {{- if .D.CanSuggest}}<button id="suggest-btn" class="btn btn--ghost btn--small" type="button" title="Send as a suggestion for someone to review">Suggest</button>{{end}}
+    {{- else if eq .D.Mode "suggest"}}
+    <button id="save-btn" class="btn btn--small" type="button">Send suggestion</button>
+    {{- end}}
+    {{template "workflow" .}}
+  </span>
+</div>
+<div id="notice" class="notice" role="alert" hidden></div>
+{{- if .D.Other}}
+<div class="notice notice--warn">
+  <strong>{{.D.Other.Name}} is editing this entry.</strong> Choose how to continue:
+  {{- if .D.CanEdit}} <a class="btn btn--small" href="?take=1">Take over editing</a>{{end}}
+  {{- if .D.CanSuggest}} <a class="btn btn--small btn--ghost" href="?mode=suggest">Suggest changes</a>{{end}}
+  <a class="btn btn--small btn--ghost" href="?mode=read">Read only</a>
+</div>
+{{- else if eq .D.Mode "suggest"}}
+<div class="notice">Suggestion mode: your changes are sent for review and do not change the live entry until someone accepts them.</div>
+{{- else if eq .D.Mode "read"}}
+<div class="notice">Read-only{{if eq $e.Status "trashed"}}: this entry is in the trash{{end}}.</div>
+{{- end}}
+{{- with .D.Pending}}
+<div class="notice">{{len .}} pending suggestion{{if gt (len .) 1}}s{{end}} on this entry:
+  {{range .}}<a href="{{$.Base}}/suggestions/{{.ID}}">#{{.ID}} by {{$.Actor .Actor}}</a> {{end}}</div>
+{{- end}}
+
+<div class="ed-layout">
+  <div class="ed-main">
+    <div id="toolbar" class="toolbar" role="toolbar" aria-label="Formatting"></div>
+    <div id="bubble" class="bubble" role="toolbar" aria-label="Text formatting"></div>
+    <div id="editor" class="ed-canvas"></div>
+    <p class="muted small ed-help">Type <kbd>/</kbd> for blocks · <kbd>Ctrl</kbd>+<kbd>S</kbd> saves · <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> moves a block · <a href="{{.D.Permalink}}" data-permalink target="_blank" rel="noopener">{{.D.Permalink}}</a></p>
+  </div>
+
+  <aside class="ed-side" data-tabs>
+    <div class="tabs tabs--small" role="tablist">
+      <button type="button" role="tab" aria-controls="tab-post" aria-selected="true">Post</button>
+      <button type="button" role="tab" aria-controls="tab-seo">SEO <span id="seo-score" class="muted"></span></button>
+      <button type="button" role="tab" aria-controls="tab-block" id="block-settings-title">Block</button>
+      <button type="button" role="tab" aria-controls="tab-notes">Notes{{with .D.Notes}} <span class="muted">{{len .}}</span>{{end}}</button>
+      <button type="button" role="tab" aria-controls="tab-history">History</button>
+    </div>
+
+    <form id="meta">
+    <section id="tab-post" role="tabpanel" class="stack">
+      <label class="field"><span>URL slug</span><input name="slug" value="{{$e.Slug}}" pattern="[a-z0-9-]+" {{if eq .D.Mode "read"}}readonly{{end}}>
+        {{if eq $e.Status "published"}}<small>Changing it keeps the old URL as a 301 redirect.</small>{{end}}</label>
+      {{- if .D.CanPublish}}
+      <label class="field"><span>Publish date</span><input type="datetime-local" name="published_at" value="{{dateinput $e.PublishedAt}}"></label>
+      {{- else}}<input type="hidden" name="published_at" value="{{dateinput $e.PublishedAt}}">{{end}}
+      <label class="field"><span>Author byline</span><input name="author" value="{{$e.Author}}"></label>
+      <label class="field"><span>Excerpt</span><textarea name="excerpt" rows="3" maxlength="1000">{{$e.Excerpt}}</textarea></label>
+      <div class="field"><span>Featured image</span>
+        {{if $e.FeaturedImage}}<img id="featured_image-preview" class="thumb" src="{{$e.FeaturedImage}}" alt="">{{else}}<img id="featured_image-preview" class="thumb" alt="">{{end}}
+        <div class="row"><input name="featured_image" value="{{$e.FeaturedImage}}" aria-label="Featured image path">
+        <button type="button" class="btn btn--small" data-pick-into="featured_image">Choose…</button></div></div>
+      <label class="field"><span>Categories <small>(comma-separated; first is primary)</small></span>
+        <input name="categories" value="{{.D.CatNames}}" list="cat-list"></label>
+      <datalist id="cat-list">{{range .D.Categories}}<option value="{{.Name}}">{{end}}</datalist>
+      <label class="field"><span>Tags <small>(comma-separated)</small></span><input name="tags" value="{{.D.TagNames}}"></label>
+      <label class="check"><input type="checkbox" name="comments_open" value="1" {{if $e.CommentsOpen}}checked{{end}}> Comments open</label>
+      {{- if .D.Fields}}
+      <details><summary class="small">Imported fields ({{len .D.Fields}})</summary>
+        <dl class="small kv">{{range $k, $v := .D.Fields}}<dt>{{$k}}</dt><dd class="mono break">{{trunc 300 $v}}</dd>{{end}}</dl></details>
+      {{- end}}
+    </section>
+
+    <section id="tab-seo" role="tabpanel" class="stack" hidden>
+      <div class="serp" aria-label="Search result preview">
+        <div id="serp-url" class="serp__url"></div>
+        <div id="serp-title" class="serp__title"></div>
+        <div id="serp-desc" class="serp__desc"></div>
+      </div>
+      <label class="field"><span>Focus keyword</span><input name="focus_keyword" value="{{.D.Focus}}"></label>
+      <label class="field"><span>SEO title <small id="seo-title-count" class="count"></small></span><input name="seo_title" value="{{$e.SEO.Title}}" placeholder="{{$e.Title}}"></label>
+      <label class="field"><span>Meta description <small id="seo-desc-count" class="count"></small></span><textarea name="seo_description" rows="3">{{$e.SEO.Description}}</textarea></label>
+      <label class="field"><span>Canonical URL</span><input name="seo_canonical" value="{{$e.SEO.Canonical}}" placeholder="This page's own URL"></label>
+      <label class="field"><span>Social image</span><input name="seo_og_image" value="{{$e.SEO.OGImage}}" placeholder="The featured image"></label>
+      <div class="row">
+        <label class="check"><input type="checkbox" name="seo_noindex" value="1" {{if .D.NoIndex}}checked{{end}}> noindex</label>
+        <label class="check"><input type="checkbox" name="seo_nofollow" value="1" {{if .D.NoFollow}}checked{{end}}> nofollow</label>
+      </div>
+      <h3 class="small">Checks</h3>
+      <ul id="seo-checks" class="checks"></ul>
+    </section>
+    </form>
+
+    <section id="tab-block" role="tabpanel" hidden>
+      <div id="block-settings" class="stack"></div>
+    </section>
+
+    <section id="tab-notes" role="tabpanel" hidden>
+      <div id="notes" hx-get="{{.Base}}/entries/{{$e.ID}}/notes" hx-trigger="load">Loading…</div>
+      {{- if .D.CanEdit}}
+      <form method="post" action="{{.Base}}/entries/{{$e.ID}}/assign" class="stack assign">
+        {{template "csrf" .}}
+        <h3 class="small">Assigned to</h3>
+        {{- range .D.Members}}
+        <label class="check"><input type="checkbox" name="users" value="{{.User.ID}}" {{if has $.D.Assignees .User.ID}}checked{{end}}> {{.User.Name}} <span class="muted small">{{roleLabel .Role}}</span></label>
+        {{- end}}
+        <button class="btn btn--small">Save assignees</button>
+      </form>
+      {{- end}}
+    </section>
+
+    <section id="tab-history" role="tabpanel" hidden>
+      <div hx-get="{{.Base}}/entries/{{$e.ID}}/revisions" hx-trigger="load">Loading…</div>
+    </section>
+  </aside>
+</div>
+<script type="application/json" id="sheaf-doc">{{jsonHTML .D.Doc}}</script>
+<script type="application/json" id="sheaf-entry">{{jsonHTML .D.Cfg}}</script>
+{{end}}
+
+{{define "scripts"}}<script src="{{.Asset "editor.js"}}"></script>{{end}}
+
+{{define "workflow"}}
+{{- $e := .D.E}}{{$b := printf "%s/entries/%d/status" .Base $e.ID}}
+{{- if and (eq $e.Status "draft") (or .D.CanEdit .D.CanPublish)}}
+  {{- if .D.CanEdit}}{{template "wf" (dict "A" $b "To" "in_review" "Label" "Submit for review" "C" .CSRF "Cls" "btn--ghost")}}{{end}}
+  {{- if .D.CanPublish}}
+  <details class="wf-menu"><summary class="btn btn--small btn--ghost">Schedule…</summary>
+    <form method="post" action="{{$b}}" data-workflow class="stack pop">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="to" value="scheduled"><input type="hidden" name="base_version" value="{{$e.Version}}">
+      <label class="field"><span>Publish at</span><input type="datetime-local" name="published_at" required></label>
+      <button class="btn btn--small">Schedule</button>
+    </form></details>
+  {{template "wf" (dict "A" $b "To" "published" "Label" "Publish" "C" .CSRF "Cls" "btn--primary")}}
+  {{- end}}
+{{- else if eq $e.Status "in_review"}}
+  {{- if .D.CanPublish}}{{template "wf" (dict "A" $b "To" "published" "Label" "Approve & publish" "C" .CSRF "Cls" "btn--primary")}}{{end}}
+  {{- if or (.Can "review") .D.CanPublish}}
+  <details class="wf-menu"><summary class="btn btn--small btn--ghost">Request changes…</summary>
+    <form method="post" action="{{$b}}" data-workflow class="stack pop">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="to" value="draft"><input type="hidden" name="base_version" value="{{$e.Version}}">
+      <label class="field"><span>What should change? (saved as a note)</span><textarea name="note" rows="4" required></textarea></label>
+      <button class="btn btn--small">Send back to the author</button>
+    </form></details>
+  {{- else if .D.CanEdit}}{{template "wf" (dict "A" $b "To" "draft" "Label" "Withdraw" "C" .CSRF "Cls" "btn--ghost")}}{{end}}
+{{- else if eq $e.Status "scheduled"}}
+  {{- if .D.CanPublish}}
+  {{template "wf" (dict "A" $b "To" "draft" "Label" "Unschedule" "C" .CSRF "Cls" "btn--ghost")}}
+  {{template "wf" (dict "A" $b "To" "published" "Label" "Publish now" "C" .CSRF "Cls" "btn--primary")}}
+  {{- end}}
+{{- else if eq $e.Status "published"}}
+  {{- if .D.CanPublish}}{{template "wf" (dict "A" $b "To" "draft" "Label" "Unpublish" "C" .CSRF "Cls" "btn--ghost" "Confirm" "Take this entry off the site?")}}{{end}}
+{{- else if eq $e.Status "trashed"}}
+  {{- if .D.CanEdit}}{{template "wf" (dict "A" $b "To" "draft" "Label" "Restore" "C" .CSRF "Cls" "btn--ghost")}}{{end}}
+  {{- if .Can "edit_any"}}
+  <form method="post" action="{{.Base}}/entries/{{$e.ID}}/delete" class="inline"><input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <button class="btn btn--small btn--danger" data-confirm="Delete this entry permanently? This cannot be undone.">Delete permanently</button></form>
+  {{- end}}
+{{- end}}
+{{- if and (ne $e.Status "trashed") .D.CanEdit (or (ne $e.Status "published") .D.CanPublish)}}
+  {{template "wf" (dict "A" $b "To" "trashed" "Label" "Trash" "C" .CSRF "Cls" "btn--ghost btn--danger-text" "Confirm" "Move this entry to the trash?")}}
+{{- end}}
+{{end}}
+
+{{define "wf"}}<form method="post" action="{{.A}}" data-workflow class="inline"><input type="hidden" name="_csrf" value="{{.C}}"><input type="hidden" name="to" value="{{.To}}"><button class="btn btn--small {{.Cls}}"{{with .Confirm}} data-confirm="{{.}}"{{end}}>{{.Label}}</button></form>{{end}}
+
+{{define "notes"}}
+{{- $e := .D.E}}
+{{- if .D.Notes}}
+<ul class="notes-list">
+  {{- range .D.Notes}}
+  <li class="{{if .Resolved}}is-resolved{{end}}">
+    <div class="small"><strong>{{$.Actor .Author}}</strong> <span class="muted">{{ago .CreatedAt}}</span>
+      {{- if .BlockID}} · <button type="button" class="link" data-focus-block="{{.BlockID}}">show block</button>{{end}}</div>
+    <p>{{.Body}}</p>
+    {{- if $.Can "note"}}
+    <button class="link small" hx-post="{{$.Base}}/entries/{{$e.ID}}/notes/{{.ID}}" hx-vals='{"resolved": "{{if .Resolved}}0{{else}}1{{end}}"}' hx-target="#notes">{{if .Resolved}}Reopen{{else}}Resolve{{end}}</button>
+    {{- end}}
+  </li>
+  {{- end}}
+</ul>
+{{- else}}<p class="muted small">No internal notes. Notes are visible only in the admin.</p>{{end}}
+{{- if .Can "note"}}
+<form hx-post="{{.Base}}/entries/{{$e.ID}}/notes" hx-target="#notes" class="stack" data-note-form>
+  <input type="hidden" name="block_id" value="">
+  <label class="field"><span>Add a note</span><textarea name="body" rows="3" required></textarea></label>
+  <label class="check small"><input type="checkbox" name="attach" value="1" checked> Attach to the block under the cursor</label>
+  <button class="btn btn--small">Add note</button>
+</form>
+{{- end}}
+{{end}}
+
+{{define "revisions"}}
+{{- $e := .D.E}}
+<ol class="revs">
+  {{- range .D.List}}
+  <li>
+    <div><strong>v{{.Version}}</strong> <span class="muted small">{{ago .CreatedAt}} · {{$.Actor .Actor}}</span>{{if eq .Version $e.Version}} <span class="status">current</span>{{end}}</div>
+    {{- with .Reason}}<div class="small muted">{{.}}</div>{{end}}
+    <div class="small">
+      <a href="{{$.Base}}/entries/{{$e.ID}}/revisions/{{.Version}}">Changes</a>
+      {{- if ne .Version $e.Version}} · <a href="{{$.Base}}/entries/{{$e.ID}}/revisions/{{.Version}}?against=current">Compare with current</a>
+      · <a href="{{$.Base}}/entries/{{$e.ID}}/preview?v={{.Version}}" target="_blank" rel="noopener">Preview</a>{{end}}
+    </div>
+  </li>
+  {{- end}}
+</ol>
+<p class="muted small">The newest 50 versions are kept.</p>
+{{end}}

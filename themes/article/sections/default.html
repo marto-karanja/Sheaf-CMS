@@ -1,0 +1,8 @@
+<section class="section section--{{.Kind}}" id="{{.ID}}">
+  <div class="wrap section__inner">
+    {{- with .Data.title}}
+    <h2>{{.}}</h2>
+    {{- end}}
+    {{.Inner}}
+  </div>
+</section>

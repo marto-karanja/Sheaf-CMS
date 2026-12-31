@@ -1,0 +1,12 @@
+{{- with .Widgets}}{{with .Recent}}
+<section class="trending">
+  <div class="wrap">
+    <h2 class="trending__title">{{str (index $.Site.Options "trending_title")}}</h2>
+    <div class="cards">
+      {{- range $i, $e := .}}{{if lt $i 3}}
+      {{template "partials/card" $e}}
+      {{- end}}{{end}}
+    </div>
+  </div>
+</section>
+{{- end}}{{end}}

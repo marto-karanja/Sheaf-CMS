@@ -1,0 +1,48 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+<nav class="tabs"><a href="?tax=category" {{if eq .D.Tax "category"}}aria-current="page"{{end}}>Categories</a><a href="?tax=tag" {{if eq .D.Tax "tag"}}aria-current="page"{{end}}>Tags</a></nav>
+<div class="grid2 grid2--wide-left">
+<table class="table">
+  <thead><tr><th>Name</th><th>Slug</th><th>Posts</th><th></th></tr></thead>
+  <tbody>
+  {{- range .D.List}}
+  <tr><td><a href="{{$.Base}}/entries?term={{.ID}}">{{.Name}}</a></td><td class="mono small">{{.Slug}}</td><td>{{.Count}}</td>
+    <td class="right">{{if $.Can "structure"}}<a class="small" href="?tax={{$.D.Tax}}&edit={{.ID}}">Edit</a>{{end}}</td></tr>
+  {{- end}}
+  </tbody>
+</table>
+{{- if .Can "structure"}}
+<div class="stack">
+  <section class="panel">
+    <h2>{{if .D.Edit}}Edit {{.D.Edit.Name}}{{else}}Add{{end}}</h2>
+    <form method="post" class="stack">
+      {{template "csrf" .}}<input type="hidden" name="tax" value="{{.D.Tax}}">
+      {{with .D.Edit}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+      <label class="field"><span>Name</span><input name="name" value="{{with .D.Edit}}{{.Name}}{{end}}" required></label>
+      <label class="field"><span>Slug</span><input name="slug" value="{{with .D.Edit}}{{.Slug}}{{end}}" pattern="[a-z0-9-]*">
+        {{if .D.Edit}}<small>Changing it redirects the old archive URL.</small>{{end}}</label>
+      {{- if eq .D.Tax "category"}}
+      <label class="field"><span>Parent</span><select name="parent"><option value="0">None</option>
+        {{- $e := .D.Edit}}{{range .D.List}}{{if not (and $e (eq .ID $e.ID))}}<option value="{{.ID}}" {{if and $e (eq .ID $e.Parent)}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select></label>
+      {{- end}}
+      <label class="field"><span>Description (shown on the archive page)</span><textarea name="description" rows="3">{{with .D.Edit}}{{.Description}}{{end}}</textarea></label>
+      <div class="row"><button class="btn btn--primary">Save</button>{{if .D.Edit}}<a class="btn btn--ghost" href="?tax={{.D.Tax}}">Cancel</a>{{end}}</div>
+    </form>
+    {{- with .D.Edit}}
+    <form method="post" action="{{$.Base}}/terms/{{.ID}}/delete">{{template "csrf" $}}
+      <button class="btn btn--danger btn--small" data-confirm="Delete {{.Name}}? Its archive URL will redirect to the home page.">Delete</button></form>
+    {{- end}}
+  </section>
+  <section class="panel">
+    <h2>Merge</h2>
+    <form method="post" action="{{.Base}}/terms/merge" class="stack">
+      {{template "csrf" .}}<input type="hidden" name="tax" value="{{.D.Tax}}">
+      <label class="field"><span>Move every post from</span><select name="from" required>{{range .D.List}}<option value="{{.ID}}">{{.Name}} ({{.Count}})</option>{{end}}</select></label>
+      <label class="field"><span>into</span><select name="into" required>{{range .D.List}}<option value="{{.ID}}">{{.Name}} ({{.Count}})</option>{{end}}</select></label>
+      <button class="btn" data-confirm="Merge? The first term is deleted and its URL redirects to the second.">Merge with a 301</button>
+    </form>
+  </section>
+</div>
+{{- end}}
+</div>
+{{end}}

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/marto-karanja/sheaf-cms/internal/cache"
+	"github.com/marto-karanja/sheaf-cms/internal/shop"
 	"github.com/marto-karanja/sheaf-cms/internal/site"
 	"github.com/marto-karanja/sheaf-cms/internal/tenant"
 )
@@ -64,6 +65,8 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("/mcp", s.API)
 	}
 	mux.HandleFunc("POST "+CommentPath, s.postComment)
+	mux.HandleFunc(shop.NotifyPath+"{provider}", s.shopNotify)
+	mux.HandleFunc("GET "+shop.StatusPath+"{token}/", s.shopStatus)
 	mux.HandleFunc("/", s.serveSite)
 	return s.instrument(s.recoverer(mux))
 }
@@ -367,4 +370,25 @@ func trailing(n int) string {
 
 func redirect(to string, code int) *response {
 	return &response{status: code, location: to, cacheable: true}
+}
+
+// shopNotify receives a payment provider's callback for the site the request
+// is addressed to. The provider proves who it is; the shop checks the rest.
+func (s *Server) shopNotify(w http.ResponseWriter, r *http.Request) {
+	st, err := s.Reg.ForHost(r.Host)
+	if err != nil {
+		http.Error(w, "Unknown site", http.StatusNotFound)
+		return
+	}
+	st.Shop.ServeNotify(w, r, r.PathValue("provider"))
+}
+
+// shopStatus serves a customer's order status as JSON.
+func (s *Server) shopStatus(w http.ResponseWriter, r *http.Request) {
+	st, err := s.Reg.ForHost(r.Host)
+	if err != nil {
+		http.Error(w, "Unknown site", http.StatusNotFound)
+		return
+	}
+	st.Shop.ServeOrderStatus(w, r)
 }

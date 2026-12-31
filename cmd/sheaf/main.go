@@ -52,6 +52,7 @@ Usage:
   sheaf token list | revoke NAME | scopes
   sheaf backup --to DIR [--media] [--keep 30] [--keep-monthly 12]  |  backup verify DIR [STAMP]  |  backup list DIR
   sheaf restore --from DIR/STAMP [--media-from DIR/media] [--force]
+  sheaf shop ...   orders and payment providers (sheaf shop for help)
   sheaf report [--backups DIR] [--json]
   sheaf cutover vhost SITE [--upstream 127.0.0.1:8740]  |  check SITE --old URL --new URL [--new-host HOST] [--sample 60|--all]
   sheaf rollback SITE --actor agent:NAME --since 2026-12-11T10:00:00Z [--until TIME] [--apply]
@@ -129,6 +130,8 @@ func run(args []string) error {
 		return cmdRollback(ctx, reg, rest[1:])
 	case "report":
 		return cmdReport(ctx, reg, rest[1:])
+	case "shop":
+		return cmdShop(ctx, reg, rest[1:])
 	case "cutover":
 		return cmdCutover(ctx, reg, rest[1:])
 	case "help", "-h", "--help":

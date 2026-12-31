@@ -155,6 +155,10 @@ func Open(name, dir string) (*Store, error) {
 	return s, nil
 }
 
+// DB returns the site database, for packages that keep their own tables in it
+// (the shop).
+func (s *Store) DB() *db.Pair { return s.db }
+
 // Close closes the database.
 func (s *Store) Close() error {
 	s.stmts.Range(func(_, v any) bool { v.(*sql.Stmt).Close(); return true })

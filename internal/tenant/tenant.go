@@ -20,6 +20,7 @@ import (
 
 	"github.com/marto-karanja/sheaf-cms/internal/content"
 	"github.com/marto-karanja/sheaf-cms/internal/db"
+	"github.com/marto-karanja/sheaf-cms/internal/shop"
 	"github.com/marto-karanja/sheaf-cms/internal/site"
 	"github.com/marto-karanja/sheaf-cms/internal/theme"
 )
@@ -30,6 +31,7 @@ type Site struct {
 	PrimaryDomain string
 	Domains       []string
 	Store         *site.Store
+	Shop          *shop.Service
 	Dir           string // the site folder: site.db, theme overrides, uploads
 
 	theme   atomic.Pointer[theme.Theme]
@@ -63,6 +65,10 @@ type Registry struct {
 	ThemesDir string
 	// GenTTL is how often a site's revision counter is re-read.
 	GenTTL time.Duration
+	// Sealer encrypts payment credentials (SHEAF_SECRET_KEY); nil refuses to store any.
+	Sealer *shop.Sealer
+	// AllowTestPayments permits the development-only test provider.
+	AllowTestPayments bool
 
 	control *db.Pair
 	mu      sync.RWMutex
@@ -85,7 +91,13 @@ func Open(dataDir, themesDir string) (*Registry, error) {
 		p.Close()
 		return nil, err
 	}
+	sealer, err := shop.NewSealer(os.Getenv("SHEAF_SECRET_KEY"))
+	if err != nil {
+		p.Close()
+		return nil, err
+	}
 	r := &Registry{DataDir: dataDir, ThemesDir: themesDir, GenTTL: time.Second, control: p,
+		Sealer: sealer, AllowTestPayments: os.Getenv("SHEAF_ALLOW_TEST_PAYMENTS") == "1",
 		sites: map[string]*Site{}, hosts: map[string]*Site{}}
 	if err := r.load(context.Background()); err != nil {
 		r.Close()
@@ -138,6 +150,8 @@ func (r *Registry) openSite(ctx context.Context, name, themeName string) (*Site,
 		return nil, err
 	}
 	s := &Site{Name: name, Dir: dir, Store: st, reg: r}
+	s.Shop = shop.New(name, st.DB(), r.Sealer)
+	s.Shop.AllowTest = r.AllowTestPayments
 	if err := r.attachTheme(s, themeName); err != nil {
 		st.Close()
 		return nil, err

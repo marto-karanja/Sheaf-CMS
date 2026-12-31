@@ -1,0 +1,259 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/marto-karanja/sheaf-cms/internal/shop"
+	"github.com/marto-karanja/sheaf-cms/internal/tenant"
+)
+
+const shopUsage = `Usage:
+  sheaf shop kinds                                   payment provider kinds and their settings
+  sheaf shop provider list SITE
+  sheaf shop provider add SITE --id ID --kind KIND --label TEXT [--set key=value ...] [--position N] [--disabled]
+      Adding an existing ID updates it; a secret left out keeps its stored value.
+  sheaf shop provider remove SITE ID
+  sheaf shop order list SITE [--status pending|paid|...] [--search TEXT]
+  sheaf shop order show SITE NUMBER
+  sheaf shop order create SITE --email A --currency KES --item "Name:QTY:UNIT_PRICE_MINOR" [--item ...] [--shipping N] [--country KE]
+  sheaf shop order paid|ordered|deliver SITE NUMBER [--note TEXT]
+  sheaf shop order ship SITE NUMBER --tracking REF
+  sheaf shop order cancel|refund SITE NUMBER [--note TEXT]
+  sheaf shop reconcile SITE [--expire 168h]
+      Ask providers about open payments and cancel orders unpaid for too long.
+
+Amounts are in the currency's smallest unit (1500 = KES 15.00).
+Payment secrets are stored encrypted with SHEAF_SECRET_KEY (openssl rand -hex 32).
+`
+
+func cmdShop(ctx context.Context, reg *tenant.Registry, args []string) error {
+	if len(args) == 0 {
+		fmt.Print(shopUsage)
+		return nil
+	}
+	switch args[0] {
+	case "kinds":
+		for _, k := range shop.Kinds() {
+			dev := ""
+			if k.DevOnly {
+				dev = " (development only)"
+			}
+			fmt.Printf("%s: %s%s\n", k.Name, k.Title, dev)
+			for _, f := range k.Fields {
+				flags := ""
+				if f.Required {
+					flags += " required"
+				}
+				if f.Secret {
+					flags += " secret"
+				}
+				fmt.Printf("    %-14s %s%s\n", f.Key, f.Label, flags)
+			}
+		}
+		return nil
+	case "provider":
+		return cmdShopProvider(ctx, reg, args[1:])
+	case "order":
+		return cmdShopOrder(ctx, reg, args[1:])
+	case "reconcile":
+		st, err := siteArg(reg, args[1:])
+		if err != nil {
+			return err
+		}
+		fs := flag.NewFlagSet("shop reconcile", flag.ContinueOnError)
+		expire := fs.Duration("expire", 7*24*time.Hour, "cancel pending orders older than this (0 = never)")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		r, err := st.Shop.Reconcile(ctx, *expire)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("checked %d open payments, %d errors, %d unpaid orders cancelled\n", r.Checked, r.Errors, r.Expired)
+		return nil
+	}
+	return fmt.Errorf("unknown shop command %q\n%s", args[0], shopUsage)
+}
+
+func cmdShopProvider(ctx context.Context, reg *tenant.Registry, args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: sheaf shop provider list|add|remove SITE")
+	}
+	st, err := siteArg(reg, args[1:])
+	if err != nil {
+		return err
+	}
+	switch args[0] {
+	case "list":
+		list, err := st.Shop.Providers(ctx)
+		if err != nil {
+			return err
+		}
+		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, "ID\tKIND\tLABEL\tFLOW\tENABLED\tNOTE")
+		for _, p := range list {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%v\t%s\n", p.ID, p.Kind, p.Label, p.Flow, p.Enabled, p.Error)
+		}
+		return tw.Flush()
+	case "add":
+		fs := flag.NewFlagSet("shop provider add", flag.ContinueOnError)
+		id := fs.String("id", "", "provider id (lowercase letters, digits, hyphens)")
+		kind := fs.String("kind", "", "provider kind (sheaf shop kinds)")
+		label := fs.String("label", "", "name shown at checkout")
+		pos := fs.Int("position", 0, "order at checkout (lower first)")
+		disabled := fs.Bool("disabled", false, "save it switched off")
+		var sets stringList
+		fs.Var(&sets, "set", "setting as key=value (repeatable)")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		cfg := map[string]string{}
+		for _, kv := range sets {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok {
+				return fmt.Errorf("--set wants key=value, got %q", kv)
+			}
+			cfg[k] = v
+		}
+		if err := st.Shop.SaveProvider(ctx, shop.ProviderConfig{ID: *id, Kind: *kind, Label: *label, Enabled: !*disabled, Position: *pos, Config: cfg}); err != nil {
+			return err
+		}
+		fmt.Printf("saved provider %s (%s)\n", *id, *kind)
+		return nil
+	case "remove":
+		if len(args) != 3 {
+			return fmt.Errorf("usage: sheaf shop provider remove SITE ID")
+		}
+		if err := st.Shop.RemoveProvider(ctx, args[2]); err != nil {
+			return err
+		}
+		fmt.Println("removed", args[2])
+		return nil
+	}
+	return fmt.Errorf("unknown provider command %q", args[0])
+}
+
+func orderArg(ctx context.Context, st *tenant.Site, args []string) (*shop.Order, error) {
+	if len(args) < 2 {
+		return nil, fmt.Errorf("usage: ... SITE NUMBER")
+	}
+	n, err := strconv.ParseInt(strings.TrimPrefix(args[1], "#"), 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("order number %q is not a number", args[1])
+	}
+	return st.Shop.OrderByNumber(ctx, n)
+}
+
+func cmdShopOrder(ctx context.Context, reg *tenant.Registry, args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: sheaf shop order list|show|create|paid|ordered|ship|deliver|cancel|refund SITE ...")
+	}
+	st, err := siteArg(reg, args[1:])
+	if err != nil {
+		return err
+	}
+	action := args[0]
+	switch action {
+	case "list":
+		fs := flag.NewFlagSet("shop order list", flag.ContinueOnError)
+		status := fs.String("status", "", "only this status")
+		search := fs.String("search", "", "email contains, or order number")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		orders, total, err := st.Shop.ListOrders(ctx, shop.ListQuery{Status: shop.Status(*status), Search: *search, Limit: 100})
+		if err != nil {
+			return err
+		}
+		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, "NUMBER\tSTATUS\tTOTAL\tEMAIL\tCREATED\tFLAG")
+		for _, o := range orders {
+			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\n", o.Number, o.Status, shop.FormatMoney(o.Total, o.Currency), o.Email, o.CreatedAt.Format("2006-01-02 15:04"), o.Flag)
+		}
+		tw.Flush()
+		fmt.Printf("%d orders\n", total)
+		return nil
+	case "create":
+		fs := flag.NewFlagSet("shop order create", flag.ContinueOnError)
+		email := fs.String("email", "", "customer email")
+		currency := fs.String("currency", "", "currency code")
+		shipping := fs.Int64("shipping", 0, "shipping, in minor units")
+		country := fs.String("country", "", "customer country (ISO alpha-2)")
+		var items stringList
+		fs.Var(&items, "item", "NAME:QTY:UNIT_PRICE_MINOR (repeatable)")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		in := shop.NewOrder{Currency: *currency, Email: *email, Shipping: *shipping, Address: shop.Address{Country: *country}}
+		for _, it := range items {
+			parts := strings.Split(it, ":")
+			if len(parts) != 3 {
+				return fmt.Errorf("--item wants NAME:QTY:UNIT_PRICE, got %q", it)
+			}
+			qty, err1 := strconv.Atoi(parts[1])
+			price, err2 := strconv.ParseInt(parts[2], 10, 64)
+			if err1 != nil || err2 != nil {
+				return fmt.Errorf("--item %q: quantity and price must be whole numbers", it)
+			}
+			in.Items = append(in.Items, shop.NewItem{Name: parts[0], Qty: qty, UnitPrice: price})
+		}
+		o, err := st.Shop.CreateOrder(ctx, in)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("order %d created, total %s\nstatus link token: %s\n", o.Number, shop.FormatMoney(o.Total, o.Currency), o.Token)
+		return nil
+	}
+	o, err := orderArg(ctx, st, args[1:])
+	if err != nil {
+		return err
+	}
+	fs := flag.NewFlagSet("shop order "+action, flag.ContinueOnError)
+	note := fs.String("note", "", "a note for the order history")
+	tracking := fs.String("tracking", "", "tracking reference")
+	if err := fs.Parse(args[3:]); err != nil {
+		return err
+	}
+	const actor = "cli"
+	switch action {
+	case "show":
+		return printJSON(map[string]any{"order": o, "history": mustHistory(ctx, st, o.ID)})
+	case "paid":
+		err = st.Shop.MarkPaid(ctx, o.ID, actor, *note)
+	case "ordered":
+		err = st.Shop.MarkOrdered(ctx, o.ID, actor, *note)
+	case "ship":
+		if *tracking == "" {
+			return fmt.Errorf("--tracking is required")
+		}
+		err = st.Shop.Ship(ctx, o.ID, *tracking, actor)
+	case "deliver":
+		err = st.Shop.Deliver(ctx, o.ID, actor)
+	case "cancel":
+		err = st.Shop.Cancel(ctx, o.ID, actor, *note)
+	case "refund":
+		var manual bool
+		if manual, err = st.Shop.Refund(ctx, o.ID, actor, *note); err == nil && manual {
+			fmt.Println("refunded in the system; pay the money back by hand: the provider has no refund support")
+		}
+	default:
+		return fmt.Errorf("unknown order command %q", action)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Printf("order %d: %s done\n", o.Number, action)
+	return nil
+}
+
+func mustHistory(ctx context.Context, st *tenant.Site, id int64) []shop.LogEntry {
+	h, _ := st.Shop.History(ctx, id)
+	return h
+}

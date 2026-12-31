@@ -1,0 +1,163 @@
+package admin_test
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/marto-karanja/sheaf-cms/internal/shop"
+)
+
+func TestShopAdmin(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	e.user("o@example.com", "Olive", true)
+	e.user("ed@example.com", "Edie", false)
+	if err := e.adm.Auth.Grant(ctx, mustUser(t, e, "ed@example.com"), "demo", "editor"); err != nil {
+		t.Fatal(err)
+	}
+	o := e.login("o@example.com")
+	b := "/admin/s/demo/shop/"
+
+	// Every shop screen renders, with the shop still off.
+	for _, p := range []string{"orders", "products", "settings"} {
+		expect(t, o.get(b+p), http.StatusOK, p)
+	}
+	// Editors do not see customer data or supplier costs.
+	ed := e.login("ed@example.com")
+	for _, p := range []string{"orders", "products", "settings"} {
+		expect(t, ed.get(b+p), http.StatusForbidden, "editor "+p)
+	}
+
+	// Settings: open the shop, set currency, tax and shipping, add a payment method.
+	expect(t, o.post(b+"settings", url.Values{"enabled": {"1"}, "currency": {"usd"}, "tax_percent": {"7.5"}, "tax_name": {"VAT"},
+		"rname": {"Courier", "", ""}, "rcountries": {"ke, ug", "", ""}, "rprice": {"5.50", "", ""}, "rfree": {"100", "", ""}}), http.StatusSeeOther, "save settings")
+	cfg, err := e.st.Shop.Config(ctx)
+	if err != nil || cfg.Currency != "USD" || cfg.TaxBP != 750 || len(cfg.Shipping) != 1 || cfg.Shipping[0].Price != 550 || cfg.Shipping[0].FreeOver != 10000 ||
+		strings.Join(cfg.Shipping[0].Countries, ",") != "KE,UG" {
+		t.Fatalf("config not saved: %+v %v", cfg, err)
+	}
+	if !e.st.Store.Settings().ShopEnabled {
+		t.Fatal("shop not enabled")
+	}
+	expect(t, o.post(b+"providers", url.Values{"kind": {"manual"}, "id": {"bank"}, "label": {"Bank transfer"}, "enabled": {"1"}, "cfg_instructions": {"Pay to account 123"}}),
+		http.StatusSeeOther, "add provider")
+	if provs, _ := e.st.Shop.Providers(ctx); len(provs) != 1 || provs[0].ID != "bank" || !provs[0].Enabled {
+		t.Fatalf("provider not saved: %+v", provs)
+	}
+	if page := o.get(b + "settings").Body.String(); !strings.Contains(page, "Bank transfer") || !strings.Contains(page, `value="7.5"`) {
+		t.Fatal("settings page does not show the saved values")
+	}
+	// A bad rate is refused, not saved.
+	expect(t, o.post(b+"settings", url.Values{"currency": {"USD"}, "rname": {"X"}, "rprice": {"1.999"}}), http.StatusBadRequest, "too many decimals")
+
+	// Products: a page becomes a product with an option.
+	about, err := e.st.Store.GetEntryBySlug(ctx, "about")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strconv.FormatInt(about.ID, 10)
+	w := o.post(b+"products/new", url.Values{"slug": {"/about/"}})
+	expect(t, w, http.StatusSeeOther, "pick page")
+	if loc := w.Header().Get("Location"); !strings.HasSuffix(loc, "/shop/products/"+id) {
+		t.Fatalf("redirected to %q", loc)
+	}
+	expect(t, o.post(b+"products/new", url.Values{"slug": {"no-such-page"}}), http.StatusBadRequest, "unknown page")
+	expect(t, o.get(b+"products/"+id), http.StatusOK, "product form")
+	expect(t, o.post(b+"products/"+id, url.Values{"price": {"1,200.00"}, "available": {"1"}, "stock": {"4"}, "supplier_url": {"https://supplier.example/x"}, "supplier_cost": {"700"},
+		"gallery": {"/media/a.jpg\n\n/media/b.jpg"},
+		"vname":   {"Small", "Large", "", ""}, "vsku": {"S", "L", "", ""}, "vprice": {"", "1300", "", ""}, "vavail": {"1", "1", "1", "1"}, "vstock": {"2", "", "", ""},
+		"vurl": {"", "", "", ""}, "vcost": {"", "", "", ""}}), http.StatusSeeOther, "save product")
+	p, err := e.st.Shop.GetProduct(ctx, about.ID)
+	if err != nil || p.Price != 120000 || p.SupplierCost != 70000 || !p.TrackStock || p.Stock != 4 || len(p.Gallery) != 2 || len(p.Variants) != 2 ||
+		p.Variants[1].Price != 130000 || !p.Variants[0].TrackStock || p.Variants[0].Stock != 2 {
+		t.Fatalf("product not saved: %+v %v", p, err)
+	}
+	if page := o.get(b + "products").Body.String(); !strings.Contains(page, "About") || !strings.Contains(page, "from USD 1,200.00") {
+		t.Fatal("product list does not show the product")
+	}
+	if page := o.get(b + "products/" + id).Body.String(); !strings.Contains(page, `value="1200.00"`) || !strings.Contains(page, `value="Large"`) {
+		t.Fatal("product form does not show saved values")
+	}
+	expect(t, o.post(b+"products/"+id, url.Values{"price": {"abc"}}), http.StatusBadRequest, "bad price")
+
+	// Orders: place one through the service, then work it from the admin.
+	ord, err := e.st.Shop.CreateOrder(ctx, shop.NewOrder{Currency: "USD", Email: "buyer@example.com", Name: "Buyer", Shipping: 550,
+		Address: shop.Address{Line1: "1 Road", City: "Nairobi", Country: "KE"},
+		Items:   []shop.NewItem{{Name: "About", EntryID: about.ID, Qty: 2, UnitPrice: 120000, SupplierURL: "https://supplier.example/x", SupplierCost: 70000}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oid := strconv.FormatInt(ord.ID, 10)
+	if page := o.get(b + "orders").Body.String(); !strings.Contains(page, "buyer@example.com") || !strings.Contains(page, "#"+strconv.FormatInt(ord.Number, 10)) {
+		t.Fatal("order list does not show the order")
+	}
+	if page := o.get(b + "orders?status=shipped").Body.String(); strings.Contains(page, "buyer@example.com") {
+		t.Fatal("status filter ignored")
+	}
+	if page := o.get(b + "orders?q=buyer%40example.com").Body.String(); !strings.Contains(page, "buyer@example.com") {
+		t.Fatal("search found nothing")
+	}
+	page := o.get(b + "orders/" + oid).Body.String()
+	for _, want := range []string{"1 Road", "Order from supplier", "Mark as paid", "Cancel order"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("order page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "Mark as shipped") {
+		t.Error("an unpaid order offers shipping")
+	}
+	// Out-of-order moves are refused.
+	expect(t, o.post(b+"orders/"+oid+"/ship", url.Values{"tracking": {"X"}}), http.StatusConflict, "ship unpaid")
+	expect(t, o.post(b+"orders/"+oid+"/nonsense", url.Values{}), http.StatusNotFound, "unknown action")
+	expect(t, o.get(b+"orders/99999"), http.StatusNotFound, "missing order")
+	for _, step := range []struct {
+		action string
+		form   url.Values
+		status shop.Status
+	}{
+		{"paid", url.Values{"note": {"transfer seen"}}, shop.StatusPaid},
+		{"ordered", url.Values{"note": {"supplier #55"}}, shop.StatusOrdered},
+		{"ship", url.Values{"tracking": {"TRK123"}}, shop.StatusShipped},
+		{"deliver", url.Values{}, shop.StatusDelivered},
+		{"refund", url.Values{"note": {"changed mind"}}, shop.StatusRefunded},
+	} {
+		expect(t, o.post(b+"orders/"+oid+"/"+step.action, step.form), http.StatusSeeOther, step.action)
+		got, _ := e.st.Shop.GetOrder(ctx, ord.ID)
+		if got.Status != step.status {
+			t.Fatalf("after %s the status is %s, want %s", step.action, got.Status, step.status)
+		}
+	}
+	got, _ := e.st.Shop.GetOrder(ctx, ord.ID)
+	if got.Tracking != "TRK123" {
+		t.Errorf("tracking = %q", got.Tracking)
+	}
+	if page := o.get(b + "orders/" + oid).Body.String(); !strings.Contains(page, "TRK123") || !strings.Contains(page, "changed mind") || !strings.Contains(page, "Nothing more to do") {
+		t.Error("order page does not show tracking, history and the finished state")
+	}
+
+	// Another order cancelled while unpaid gives its stock back.
+	o2, err := e.st.Shop.CreateOrder(ctx, shop.NewOrder{Currency: "USD", Email: "b2@example.com", Items: []shop.NewItem{{Name: "About", EntryID: about.ID, Qty: 1, UnitPrice: 120000}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := e.st.Shop.GetProduct(ctx, about.ID)
+	expect(t, o.post(b+"orders/"+strconv.FormatInt(o2.ID, 10)+"/cancel", url.Values{}), http.StatusSeeOther, "cancel")
+	after, _ := e.st.Shop.GetProduct(ctx, about.ID)
+	if after.Stock != before.Stock+1 {
+		t.Errorf("stock %d -> %d after cancel", before.Stock, after.Stock)
+	}
+
+	// Remove the provider and the product details; the page survives.
+	expect(t, o.post(b+"providers/remove", url.Values{"id": {"bank"}}), http.StatusSeeOther, "remove provider")
+	expect(t, o.post(b+"products/"+id+"/remove", url.Values{}), http.StatusSeeOther, "remove product")
+	if _, err := e.st.Store.GetEntry(ctx, about.ID); err != nil {
+		t.Fatal("removing product details deleted the page")
+	}
+	// CSRF is enforced on the new forms.
+	bad := &client{e: e, cookie: o.cookie}
+	expect(t, bad.post(b+"settings", url.Values{"currency": {"EUR"}}), http.StatusForbidden, "post without a CSRF token")
+}

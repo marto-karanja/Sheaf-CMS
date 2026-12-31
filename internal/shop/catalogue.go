@@ -256,21 +256,35 @@ type CatalogueItem struct {
 	Title         string
 	Excerpt       string
 	FeaturedImage string
+	Status        string // the page status; ListProducts only returns published pages
 }
 
 // ListProducts returns published products, newest first. Unavailable ones are
 // included (the page still exists) and shown as sold out.
 func (s *Service) ListProducts(ctx context.Context, limit, offset int) ([]CatalogueItem, int, error) {
+	return s.listProducts(ctx, limit, offset, true)
+}
+
+// ListAllProducts is ListProducts for the admin: product pages in any status.
+func (s *Service) ListAllProducts(ctx context.Context, limit, offset int) ([]CatalogueItem, int, error) {
+	return s.listProducts(ctx, limit, offset, false)
+}
+
+func (s *Service) listProducts(ctx context.Context, limit, offset int, publishedOnly bool) ([]CatalogueItem, int, error) {
+	where := ""
+	if publishedOnly {
+		where = " WHERE e.status = 'published'"
+	}
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
 	var total int
-	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM shop_products p JOIN entries e ON e.id = p.entry_id WHERE e.status = 'published'`).Scan(&total); err != nil {
+	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM shop_products p JOIN entries e ON e.id = p.entry_id`+where).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	rows, err := s.db.R.QueryContext(ctx, `SELECT p.entry_id, p.sku, p.price, p.compare_price, p.available, p.track_stock, p.stock, p.supplier_url, p.supplier_cost, p.gallery_json,
-		e.slug, e.title, e.excerpt, e.featured_image
-		FROM shop_products p JOIN entries e ON e.id = p.entry_id WHERE e.status = 'published'
+		e.slug, e.title, e.excerpt, e.featured_image, e.status
+		FROM shop_products p JOIN entries e ON e.id = p.entry_id`+where+`
 		ORDER BY COALESCE(e.published_at, e.created_at) DESC, e.id DESC LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
 		return nil, 0, err
@@ -280,7 +294,7 @@ func (s *Service) ListProducts(ctx context.Context, limit, offset int) ([]Catalo
 		var it CatalogueItem
 		var gallery string
 		if err := rows.Scan(&it.EntryID, &it.SKU, &it.Price, &it.ComparePrice, &it.Available, &it.TrackStock, &it.Stock, &it.SupplierURL, &it.SupplierCost, &gallery,
-			&it.Slug, &it.Title, &it.Excerpt, &it.FeaturedImage); err != nil {
+			&it.Slug, &it.Title, &it.Excerpt, &it.FeaturedImage, &it.Status); err != nil {
 			rows.Close()
 			return nil, 0, err
 		}

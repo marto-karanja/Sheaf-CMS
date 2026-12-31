@@ -1,0 +1,58 @@
+{{define "content"}}
+{{- $cur := .D.Cfg.Currency}}
+<h1>Shop settings</h1>
+<form method="post" class="stack">
+  {{template "csrf" .}}
+  <div class="grid2">
+    <section class="panel stack">
+      <h2>Shop</h2>
+      <label class="check"><input type="checkbox" name="enabled" value="1" {{if .D.Enabled}}checked{{end}}> Shop is open (shows /shop/, the cart and checkout)</label>
+      <label class="field"><span>Currency (3 letters, e.g. USD, KES)</span><input name="currency" value="{{$cur}}" maxlength="3" required pattern="[A-Za-z]{3}"></label>
+      <p class="muted small">Changing the currency does not convert existing prices. Update product prices afterwards.</p>
+      <label class="field"><span>Sales tax name (optional)</span><input name="tax_name" value="{{.D.Cfg.TaxName}}" placeholder="VAT"></label>
+      <label class="field"><span>Sales tax rate, % added to goods</span><input name="tax_percent" inputmode="decimal" value="{{if .D.Cfg.TaxBP}}{{.D.TaxPercent}}{{end}}" placeholder="0"></label>
+    </section>
+    <section class="panel">
+      <h2>Shipping</h2>
+      <p class="muted small">One flat price per row. Countries are 2-letter codes separated by commas; <code>*</code> means anywhere else. A country with no matching row cannot order. Rows are checked in order.</p>
+      <table class="table">
+        <thead><tr><th>Name</th><th>Countries</th><th>Price</th><th>Free over</th></tr></thead>
+        <tbody>{{range .D.Rates}}<tr>
+          <td><input name="rname" value="{{.Name}}" aria-label="Rate name" placeholder="Courier"></td>
+          <td><input name="rcountries" value="{{.Countries}}" aria-label="Countries" placeholder="KE, UG"></td>
+          <td><input name="rprice" value="{{.Price}}" inputmode="decimal" aria-label="Price"></td>
+          <td><input name="rfree" value="{{.FreeOver}}" inputmode="decimal" aria-label="Free over"></td></tr>{{end}}</tbody>
+      </table>
+      <p class="muted small">Clear a name to remove a row. Save to add more empty rows.</p>
+    </section>
+  </div>
+  <p><button class="btn btn--primary">Save shop settings</button></p>
+</form>
+
+<section class="panel" id="providers">
+  <h2>Payment methods</h2>
+  {{- if not .D.SecretKey}}<p class="flash">Methods with passwords or API keys need the server setting <code>SHEAF_SECRET_KEY</code>. Until it is set, only methods without secrets can be saved.</p>{{end}}
+  {{- if .D.Providers}}
+  <table class="table"><thead><tr><th>Name</th><th>Id</th><th>Type</th><th>State</th><th></th></tr></thead>
+  <tbody>{{range .D.Providers}}<tr><td>{{.Label}}</td><td class="mono small">{{.ID}}</td><td>{{.Kind}} <span class="muted small">({{.Flow}})</span></td>
+    <td>{{if .Error}}<span class="muted" title="{{.Error}}">unusable: {{trunc 60 .Error}}</span>{{else if .Enabled}}on{{else}}off{{end}}</td>
+    <td><form method="post" action="{{$.Base}}/shop/providers/remove" class="inline">{{template "csrf" $}}<input type="hidden" name="id" value="{{.ID}}"><button class="link small" data-confirm="Remove this payment method? Orders already paid with it keep their history.">Remove</button></form></td></tr>{{end}}</tbody></table>
+  {{- else}}<p class="muted">No payment methods yet, so nobody can check out. Add one below.</p>{{end}}
+  {{range .D.Kinds}}
+  <details class="panel">
+    <summary>Add or change a “{{.Title}}” method</summary>
+    <form method="post" action="{{$.Base}}/shop/providers" class="stack">
+      {{template "csrf" $}}<input type="hidden" name="kind" value="{{.Name}}">
+      <label class="field"><span>Id (letters, digits, hyphens; reuse an id to change it)</span><input name="id" required pattern="[a-z0-9][a-z0-9\-]{0,30}" placeholder="{{.Name}}"></label>
+      <label class="field"><span>Name customers see</span><input name="label" placeholder="{{.Title}}"></label>
+      {{- $kind := .}}
+      {{- range .Fields}}
+      <label class="field"><span>{{.Label}}{{if .Required}} *{{end}}</span><input name="cfg_{{.Key}}" {{if .Secret}}type="password" autocomplete="off" placeholder="leave blank to keep the saved value"{{end}}>{{with .Help}}<small class="muted">{{.}}</small>{{end}}</label>
+      {{- end}}
+      <label class="check"><input type="checkbox" name="enabled" value="1" checked> Offer at checkout</label>
+      <button class="btn btn--primary">Save payment method</button>
+    </form>
+  </details>
+  {{end}}
+</section>
+{{end}}

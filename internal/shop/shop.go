@@ -228,3 +228,34 @@ func Decimal(minor int64, currency string) string {
 	}
 	return fmt.Sprintf("%d.%0*d", minor/div, exp, minor%div)
 }
+
+// ParseDecimal reads an amount typed in major units ("1,234.50", "19.9",
+// "500") into minor units for the currency. Blank is zero. More decimals than
+// the currency has, negative amounts and anything else that is not a number
+// are refused.
+func ParseDecimal(in, currency string) (int64, error) {
+	s := strings.ReplaceAll(strings.TrimSpace(in), ",", "")
+	if s == "" {
+		return 0, nil
+	}
+	whole, frac, _ := strings.Cut(s, ".")
+	exp := Exponent(currency)
+	if len(frac) > exp {
+		return 0, invalid("%q has too many decimals for %s", in, strings.ToUpper(currency))
+	}
+	if whole == "" {
+		whole = "0"
+	}
+	if len(whole) > 12 {
+		return 0, invalid("%q is too large", in)
+	}
+	frac += strings.Repeat("0", exp-len(frac))
+	var n int64
+	for _, r := range whole + frac {
+		if r < '0' || r > '9' {
+			return 0, invalid("%q is not an amount", in)
+		}
+		n = n*10 + int64(r-'0')
+	}
+	return n, nil
+}

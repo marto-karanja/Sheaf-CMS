@@ -26,6 +26,7 @@ import (
 
 	"github.com/marto-karanja/sheaf-cms/internal/auth"
 	"github.com/marto-karanja/sheaf-cms/internal/content"
+	"github.com/marto-karanja/sheaf-cms/internal/shop"
 	"github.com/marto-karanja/sheaf-cms/internal/site"
 	"github.com/marto-karanja/sheaf-cms/internal/tenant"
 	"github.com/marto-karanja/sheaf-cms/internal/web"
@@ -540,6 +541,8 @@ var funcs = template.FuncMap{
 	"roleHelp":    func(r string) string { return auth.RoleHelp[r] },
 	"roles":       func() []string { return auth.Roles },
 	"statusLabel": statusLabel,
+	"money":       shop.FormatMoney,
+	"decimal":     shop.Decimal,
 	"add":         func(a, b int) int { return a + b },
 	"sub":         func(a, b int) int { return a - b },
 	"join":        strings.Join,

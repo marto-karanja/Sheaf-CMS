@@ -1,0 +1,84 @@
+{{define "content"}}
+{{- $o := .D.O}}{{$m := .D.Moves}}
+<p class="small"><a href="{{.Base}}/shop/orders">← Orders</a></p>
+<h1>Order #{{$o.Number}} <span class="status status--{{$o.Status}}">{{$o.Status}}</span></h1>
+{{- with $o.Flag}}<p class="flash" role="alert"><strong>Needs your attention:</strong> {{.}}</p>{{end}}
+<div class="grid2 grid2--wide-left">
+<div class="stack">
+  <section class="panel">
+    <h2>Items</h2>
+    <table class="table">
+      <thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th><th>Supplier</th></tr></thead>
+      <tbody>{{range $o.Items}}<tr>
+        <td>{{.Name}}{{with .Variant}} <span class="muted small">({{.}})</span>{{end}}{{with .SKU}}<div class="muted small">SKU {{.}}</div>{{end}}</td>
+        <td>{{.Qty}}</td><td>{{money .UnitPrice $o.Currency}}</td><td>{{money .Total $o.Currency}}</td>
+        <td class="small">{{with .SupplierURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Order from supplier ↗</a>{{end}}{{if .SupplierCost}}<div class="muted">cost {{money .SupplierCost $o.Currency}} each</div>{{end}}</td>
+      </tr>{{end}}</tbody>
+      <tfoot>
+        <tr><td colspan="3" class="right">Goods</td><td>{{money $o.Subtotal $o.Currency}}</td><td></td></tr>
+        <tr><td colspan="3" class="right">Shipping</td><td>{{money $o.Shipping $o.Currency}}</td><td></td></tr>
+        {{- if $o.Tax}}<tr><td colspan="3" class="right">Tax</td><td>{{money $o.Tax $o.Currency}}</td><td></td></tr>{{end}}
+        <tr><td colspan="3" class="right strong">Total</td><td class="strong">{{money $o.Total $o.Currency}}</td><td></td></tr>
+        {{- if .D.CostKnown}}<tr><td colspan="3" class="right muted small">Supplier cost / goods margin</td><td class="muted small">{{money .D.Cost $o.Currency}} / {{money .D.Margin $o.Currency}}</td><td></td></tr>{{end}}
+      </tfoot>
+    </table>
+  </section>
+  <section class="panel">
+    <h2>Payments</h2>
+    {{- if $o.Payments}}
+    <table class="table"><thead><tr><th>Method</th><th>Amount</th><th>State</th><th>Reference</th><th>Updated</th></tr></thead>
+    <tbody>{{range $o.Payments}}<tr><td>{{.Provider}}</td><td>{{money .Amount .Currency}}</td><td>{{.State}}</td><td class="mono small break">{{.Ref}}</td><td class="muted small">{{ago .UpdatedAt}}</td></tr>{{end}}</tbody></table>
+    {{- else}}<p class="muted">No payment started yet.</p>{{end}}
+  </section>
+  <section class="panel">
+    <h2>History</h2>
+    <ul class="mini">{{range .D.History}}<li><strong>{{.To}}</strong>{{with .From}} <span class="muted small">from {{.}}</span>{{end}} <span class="muted small">· {{$.Actor .Actor}} · {{ago .At}}</span>{{with .Note}}<div class="small">{{.}}</div>{{end}}</li>{{end}}</ul>
+  </section>
+</div>
+<div class="stack">
+  <section class="panel">
+    <h2>Customer</h2>
+    <p><strong>{{$o.Name}}</strong><br><a href="mailto:{{$o.Email}}">{{$o.Email}}</a>{{with $o.Phone}}<br>{{.}}{{end}}</p>
+    <h3>Ship to</h3>
+    <address class="small">{{with $o.Address.Name}}{{.}}<br>{{end}}{{$o.Address.Line1}}<br>{{with $o.Address.Line2}}{{.}}<br>{{end}}{{$o.Address.City}}{{with $o.Address.Region}}, {{.}}{{end}} {{$o.Address.Postcode}}<br>{{$o.Address.Country}}{{with $o.Address.Phone}}<br>{{.}}{{end}}</address>
+    {{- with $o.Note}}<h3>Customer note</h3><p class="small">{{.}}</p>{{end}}
+    {{- with $o.Tracking}}<h3>Tracking</h3><p class="mono small break">{{.}}</p>{{end}}
+  </section>
+  <section class="panel">
+    <h2>Next step</h2>
+    {{- if index $m "paid"}}
+    <form method="post" action="{{.Base}}/shop/orders/{{$o.ID}}/paid" class="stack">{{template "csrf" .}}
+      <label class="field"><span>Note (optional)</span><input name="note" placeholder="e.g. bank transfer received"></label>
+      <button class="btn btn--primary" data-confirm="Mark this order as paid? Only do this when you have the money.">Mark as paid</button></form>
+    {{- end}}
+    {{- if index $m "ordered"}}
+    <form method="post" action="{{.Base}}/shop/orders/{{$o.ID}}/ordered" class="stack">{{template "csrf" .}}
+      <label class="field"><span>Supplier order reference (optional)</span><input name="note"></label>
+      <button class="btn btn--primary">Ordered from supplier</button></form>
+    {{- end}}
+    {{- if index $m "shipped"}}
+    <form method="post" action="{{.Base}}/shop/orders/{{$o.ID}}/ship" class="stack">{{template "csrf" .}}
+      <label class="field"><span>Tracking number or link</span><input name="tracking" value="{{$o.Tracking}}"></label>
+      <button class="btn btn--primary">Mark as shipped</button></form>
+    {{- end}}
+    {{- if index $m "delivered"}}
+    <form method="post" action="{{.Base}}/shop/orders/{{$o.ID}}/deliver" class="stack">{{template "csrf" .}}<button class="btn btn--primary">Mark as delivered</button></form>
+    {{- end}}
+    {{- if index $m "cancelled"}}
+    <form method="post" action="{{.Base}}/shop/orders/{{$o.ID}}/cancel" class="stack">{{template "csrf" .}}
+      <label class="field"><span>Reason (optional)</span><input name="note"></label>
+      <button class="btn" data-confirm="Cancel this unpaid order? Held stock goes back.">Cancel order</button></form>
+    {{- end}}
+    {{- if index $m "refunded"}}
+    <form method="post" action="{{.Base}}/shop/orders/{{$o.ID}}/refund" class="stack">{{template "csrf" .}}
+      <label class="field"><span>Reason (optional)</span><input name="note"></label>
+      <button class="btn btn--danger" data-confirm="Refund this order? If the payment method cannot pay back by itself, you must send the money by hand.">Refund</button></form>
+    {{- end}}
+    {{- if not (or (index $m "paid") (index $m "ordered") (index $m "shipped") (index $m "delivered") (index $m "cancelled") (index $m "refunded"))}}<p class="muted small">Nothing more to do.</p>{{end}}
+  </section>
+  <section class="panel small muted">
+    <p>Placed {{date $o.CreatedAt}}{{if not $o.PaidAt.IsZero}}<br>Paid {{date $o.PaidAt}}{{end}}<br>Customer link: <a class="mono break" href="//{{.Site.PrimaryDomain}}/order/{{$o.Token}}/" target="_blank" rel="noopener">/order/…</a></p>
+  </section>
+</div>
+</div>
+{{end}}

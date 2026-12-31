@@ -1,0 +1,54 @@
+{{define "content"}}
+{{- $p := .D.P}}{{$cur := .D.Currency}}
+<p class="small"><a href="{{.Base}}/shop/products">← Products</a></p>
+<h1>{{.D.E.Title}}</h1>
+<p class="muted small">Page: <a href="{{.Base}}/entries/{{.D.E.ID}}">/{{.D.E.Slug}}/</a> · {{template "status" .D.E.Status}} · Prices are in {{$cur}}.{{if not .D.Exists}} <strong>This page is not a product yet.</strong> Saving makes it one.{{end}}</p>
+<form method="post" class="stack">
+  {{template "csrf" .}}
+  <div class="grid2">
+    <section class="panel stack">
+      <h2>Selling</h2>
+      <label class="field"><span>Price ({{$cur}})</span><input name="price" inputmode="decimal" value="{{if $p.Price}}{{decimal $p.Price $cur}}{{end}}" placeholder="19.99"></label>
+      <label class="field"><span>Earlier price, shown struck through (optional)</span><input name="compare_price" inputmode="decimal" value="{{if $p.ComparePrice}}{{decimal $p.ComparePrice $cur}}{{end}}"></label>
+      <label class="field"><span>SKU (optional)</span><input name="sku" value="{{$p.SKU}}"></label>
+      <label class="field"><span>In stock count (blank: do not count)</span><input name="stock" inputmode="numeric" value="{{if $p.TrackStock}}{{$p.Stock}}{{end}}"></label>
+      <label class="check"><input type="checkbox" name="available" value="1" {{if $p.Available}}checked{{end}}> Available to buy</label>
+      <label class="field"><span>Extra pictures, one address per line</span><textarea name="gallery" rows="4" placeholder="/media/shirt-back.jpg">{{join $p.Gallery "\n"}}</textarea></label>
+    </section>
+    <section class="panel stack">
+      <h2>Supplier</h2>
+      <p class="muted small">Only you see this. It appears on each order so you can reorder from the supplier.</p>
+      <label class="field"><span>Supplier product link</span><input name="supplier_url" type="url" value="{{$p.SupplierURL}}"></label>
+      <label class="field"><span>Supplier cost ({{$cur}})</span><input name="supplier_cost" inputmode="decimal" value="{{if $p.SupplierCost}}{{decimal $p.SupplierCost $cur}}{{end}}"></label>
+    </section>
+  </div>
+  <section class="panel">
+    <h2>Options (sizes, colours)</h2>
+    <p class="muted small">Leave empty for a single product. An option with no price uses the product price. Renaming an option creates a new one, so edit names only to fix a typo.</p>
+    <table class="table">
+      <thead><tr><th>Name</th><th>SKU</th><th>Price</th><th>Sold</th><th>Stock</th><th>Supplier link</th><th>Cost</th></tr></thead>
+      <tbody>
+      {{- range $p.Variants}}
+      <tr><td><input name="vname" value="{{.Name}}" aria-label="Option name"></td><td><input name="vsku" value="{{.SKU}}" aria-label="SKU"></td>
+        <td><input name="vprice" inputmode="decimal" value="{{if .Price}}{{decimal .Price $cur}}{{end}}" aria-label="Price"></td>
+        <td><select name="vavail" aria-label="Sold"><option value="1">yes</option><option value="0" {{if not .Available}}selected{{end}}>no</option></select></td>
+        <td><input name="vstock" inputmode="numeric" value="{{if .TrackStock}}{{.Stock}}{{end}}" aria-label="Stock"></td>
+        <td><input name="vurl" value="{{.SupplierURL}}" aria-label="Supplier link"></td>
+        <td><input name="vcost" inputmode="decimal" value="{{if .SupplierCost}}{{decimal .SupplierCost $cur}}{{end}}" aria-label="Cost"></td></tr>
+      {{- end}}
+      {{- range .D.Blank}}
+      <tr><td><input name="vname" aria-label="New option name" placeholder="Size M"></td><td><input name="vsku" aria-label="SKU"></td><td><input name="vprice" inputmode="decimal" aria-label="Price"></td>
+        <td><select name="vavail" aria-label="Sold"><option value="1">yes</option><option value="0">no</option></select></td>
+        <td><input name="vstock" inputmode="numeric" aria-label="Stock"></td><td><input name="vurl" aria-label="Supplier link"></td><td><input name="vcost" inputmode="decimal" aria-label="Cost"></td></tr>
+      {{- end}}
+      </tbody>
+    </table>
+    <p class="muted small">To remove an option, clear its name. Save to add more empty rows.</p>
+  </section>
+  <p><button class="btn btn--primary">Save product</button></p>
+</form>
+{{- if .D.Exists}}
+<form method="post" action="{{.Base}}/shop/products/{{.D.E.ID}}/remove" class="inline">{{template "csrf" .}}
+  <button class="link small" data-confirm="Stop selling this page? The page stays, prices and options are deleted.">Stop selling this page</button></form>
+{{- end}}
+{{end}}

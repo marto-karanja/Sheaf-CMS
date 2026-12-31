@@ -39,7 +39,25 @@ Amounts are whole numbers in the currency's smallest unit (150000 = KES 1,500.00
 - **Supplier fields** (link and cost) are stored on products and copied onto order lines for
   your own ordering and margins; customers never see them.
 
+## Admin screens
+
+Under **Shop settings** (always in the sidebar for site admins and owners) you open the shop,
+set the currency, tax and flat shipping rates, and add payment methods. Once the shop is open,
+**Orders** and **Products** appear too. All shop screens need the *settings* permission,
+because orders hold customer addresses and products hold supplier costs.
+
+- **Orders**: filter by status or search by order number or email. An order shows its items
+  with a supplier link and cost per line, the payments, the full history and any flag. The
+  buttons offered follow the order's state: mark paid (manual payments), ordered from supplier,
+  shipped (with tracking), delivered, cancel (unpaid only) and refund. A refund the payment
+  method cannot send itself tells you to pay the money back by hand.
+- **Products**: a product is an ordinary page. Write the page under Entries, then enter its
+  address under *Make a page a product* to add price, stock, pictures, options and supplier
+  details. Prices are typed in major units ("19.99") in the shop currency.
+- **Payment methods** are saved from the settings screen. Secrets are never shown again;
+  leave a secret blank to keep the saved one. Methods with secrets need `SHEAF_SECRET_KEY`.
+
 ## Not included yet
 
 Discount codes, customer accounts, multiple currencies, product categories and search,
-order emails, an admin screen for products and orders, and WooCommerce import.
+order emails, and WooCommerce import.

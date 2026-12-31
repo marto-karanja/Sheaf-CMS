@@ -1,0 +1,30 @@
+{{define "content"}}
+<h1>Products</h1>
+{{- if not .D.Enabled}}<p class="flash">The shop is switched off, so product pages show as ordinary pages. <a href="{{.Base}}/shop/settings">Shop settings</a></p>{{end}}
+<div class="grid2 grid2--wide-left">
+<div>
+  {{- if .D.List}}
+  <table class="table">
+    <thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Page</th><th></th></tr></thead>
+    <tbody>{{range .D.List}}<tr>
+      <td><a class="strong" href="{{$.Base}}/shop/products/{{.EntryID}}">{{.Title}}</a><div class="muted small">/{{.Slug}}/{{if .Variants}} · {{len .Variants}} options{{end}}</div></td>
+      <td>{{if .Variants}}from {{end}}{{money .FromPrice $.D.Currency}}</td>
+      <td>{{if not .Available}}<span class="muted">not sold</span>{{else if .TrackStock}}{{.Stock}}{{else}}<span class="muted">not counted</span>{{end}}</td>
+      <td>{{template "status" .Status}}</td>
+      <td><a class="small" href="{{$.Base}}/entries/{{.EntryID}}">Edit page</a></td>
+    </tr>{{end}}</tbody>
+  </table>
+  {{template "pager" (dict "Page" .D.Page "Pages" .D.Pages "Query" (qs .D.Query "page"))}}
+  {{- else}}<p class="muted">No products yet. A product is an ordinary page with a price: write the page first (its text, pictures and address), then add the price details here.</p>{{end}}
+</div>
+<section class="panel">
+  <h2>Make a page a product</h2>
+  <form method="post" action="{{.Base}}/shop/products/new" class="stack">
+    {{template "csrf" .}}
+    <label class="field"><span>Page address</span><input name="slug" placeholder="away-shirt" required pattern="[A-Za-z0-9_\-/]+"></label>
+    <p class="muted small">The page must already exist, for example <code>/away-shirt/</code>. Create it under Entries → Pages.</p>
+    <button class="btn btn--primary">Add price details</button>
+  </form>
+</section>
+</div>
+{{end}}

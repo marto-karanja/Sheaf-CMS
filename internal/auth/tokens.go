@@ -16,15 +16,19 @@ import (
 	"github.com/marto-karanja/sheaf-cms/internal/db"
 )
 
-// Token scopes. publish and comments:moderate are never granted by default.
+// Token scopes. publish, comments:moderate and the shop scopes are never granted by default.
 const (
-	ScopeRead       = "read"
-	ScopeDrafts     = "drafts:write"
-	ScopeSEO        = "seo:write"
-	ScopeMedia      = "media:write"
-	ScopeStructure  = "structure:write"
-	ScopePublish    = "publish"
-	ScopeModeration = "comments:moderate"
+	ScopeRead        = "read"
+	ScopeDrafts      = "drafts:write"
+	ScopeSEO         = "seo:write"
+	ScopeMedia       = "media:write"
+	ScopeStructure   = "structure:write"
+	ScopePublish     = "publish"
+	ScopeModeration  = "comments:moderate"
+	ScopeShopRead    = "shop:read"
+	ScopeShopWrite   = "shop:write"
+	ScopeOrdersRead  = "orders:read"
+	ScopeOrdersWrite = "orders:write"
 )
 
 // Scopes lists every scope with a description, for the admin and CLI.
@@ -36,6 +40,10 @@ var Scopes = []struct{ Name, Help string }{
 	{ScopeStructure, "Change redirects, categories, tags and menus"},
 	{ScopePublish, "Publish, schedule and edit live entries directly (off by default)"},
 	{ScopeModeration, "Sort the comment queue and draft replies for approval (off by default)"},
+	{ScopeShopRead, "Read the shop: products with supplier links and costs, stock and settings (off by default)"},
+	{ScopeShopWrite, "Change products, prices and stock (off by default)"},
+	{ScopeOrdersRead, "Read orders, which hold customers' names, emails and addresses (off by default)"},
+	{ScopeOrdersWrite, "Mark orders ordered, shipped, delivered or cancelled; this emails customers (off by default)"},
 }
 
 // DefaultScopes are given when none are chosen.

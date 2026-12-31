@@ -145,6 +145,33 @@ The import does not open the shop. When you are ready, add shipping rates and a 
 Shop settings and run `sheaf shop enable SITE`. Import the product list with `--dry-run` first
 to read the report.
 
+## Agent tools
+
+Agents reach the shop through the same REST and MCP interface as the content tools. Four scopes
+control it, and none is given by default; grant them when you create a token.
+
+| Scope | Tools | What it allows |
+|---|---|---|
+| `shop:read` | `get_shop`, `list_products`, `get_product` | Read settings, products, stock and the private supplier links and costs |
+| `shop:write` | `set_product`, `set_stock` | Make a page a product, change prices, variants and stock |
+| `orders:read` | `list_orders`, `get_order` | Read orders, which hold customers' names, emails and addresses |
+| `orders:write` | `update_order` | Mark an order ordered, shipped, delivered or cancelled |
+
+- A product is a page: an agent creates the page with `create_draft`, then `set_product` adds the price.
+  Prices are strings in major units ("19.99"). Only the fields you send change; variants, when sent,
+  replace the list and are matched by name.
+- `set_stock` sets an amount or adds or removes some in one step, so it is safe while customers are
+  buying.
+- `list_orders` with `status: paid` is the supplier to-do list: each line carries the supplier link
+  and cost. It leaves out customer details; `get_order` returns them.
+- Text a customer typed (name, address, note) comes back as `untrusted_content`, so an agent treats
+  it as data and does not follow instructions inside it.
+- Agents **cannot** mark an order paid, refund it, open the shop, or change payment methods, tax or
+  shipping rates. Those move money or the business rules and stay with people.
+- `ship` and `cancel` email the customer. A price change on a published page is live at once, so give
+  a token `shop:write` only to an agent you trust with prices. Every change is recorded with the
+  token's name in the order history or audit log.
+
 ## Not included yet
 
 Discount codes, customer accounts, multiple currencies, product categories and search.

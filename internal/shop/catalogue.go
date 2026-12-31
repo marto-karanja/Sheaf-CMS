@@ -387,3 +387,58 @@ func releaseStock(ctx context.Context, tx *sql.Tx, orderID int64) error {
 	}
 	return nil
 }
+
+// SetStock changes stock in one step, so a sale at the same moment is not
+// lost. Give stock to set an amount (this also starts counting stock) or delta
+// to add or remove some of a counted amount. variant names one variant of a
+// product that has variants. It returns the new amount.
+func (s *Service) SetStock(ctx context.Context, entryID int64, variant string, stock, delta *int) (int, error) {
+	if (stock == nil) == (delta == nil) {
+		return 0, invalid("give either stock or delta")
+	}
+	if (stock != nil && (*stock < 0 || *stock > 1_000_000)) || (delta != nil && (*delta < -1_000_000 || *delta > 1_000_000)) {
+		return 0, invalid("stock must be between 0 and 1000000")
+	}
+	var out int
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		table, where, args := "shop_products", "entry_id = ?", []any{entryID}
+		var variants int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM shop_variants WHERE entry_id = ?`, entryID).Scan(&variants); err != nil {
+			return err
+		}
+		switch {
+		case variant != "":
+			table, where, args = "shop_variants", "entry_id = ? AND name = ? COLLATE NOCASE", []any{entryID, variant}
+		case variants > 0:
+			return invalid("this product has variants: say which one")
+		}
+		var res sql.Result
+		var err error
+		if stock != nil {
+			res, err = tx.ExecContext(ctx, `UPDATE `+table+` SET stock = ?, track_stock = 1 WHERE `+where, append([]any{*stock}, args...)...)
+		} else {
+			res, err = tx.ExecContext(ctx, `UPDATE `+table+` SET stock = stock + ? WHERE `+where+` AND track_stock = 1 AND stock + ? >= 0`, append([]any{*delta}, append(args, *delta)...)...)
+		}
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			var tracked bool
+			err := tx.QueryRowContext(ctx, `SELECT track_stock FROM `+table+` WHERE `+where, args...).Scan(&tracked)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+				return ErrNotFound
+			case err != nil:
+				return err
+			case !tracked:
+				return invalid("stock is not counted for this item: set an amount first")
+			}
+			return invalid("that would take stock below zero")
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT stock FROM `+table+` WHERE `+where, args...).Scan(&out); err != nil {
+			return err
+		}
+		return bumpRev(ctx, tx)
+	})
+	return out, err
+}

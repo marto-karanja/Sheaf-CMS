@@ -21,6 +21,7 @@ import (
 
 	"github.com/marto-karanja/sheaf-cms/internal/auth"
 	"github.com/marto-karanja/sheaf-cms/internal/content"
+	"github.com/marto-karanja/sheaf-cms/internal/shop"
 	"github.com/marto-karanja/sheaf-cms/internal/site"
 	"github.com/marto-karanja/sheaf-cms/internal/tenant"
 	"github.com/marto-karanja/sheaf-cms/internal/web"
@@ -53,7 +54,7 @@ func New(reg *tenant.Registry, a *auth.Store, w *web.Server, dev bool, log *slog
 		log = slog.Default()
 	}
 	s := &Server{Reg: reg, Auth: a, Web: w, Dev: dev, Log: log, tools: map[string]*Tool{}}
-	for _, t := range toolList() {
+	for _, t := range append(toolList(), shopToolList()...) {
 		t := t
 		if t.NeedsSite {
 			t.Input = withSiteArg(t.Input)
@@ -164,6 +165,14 @@ func asError(err error) *Error {
 		return &Error{Status: http.StatusUnprocessableEntity, Code: "text_syntax", Message: te.Error(), Details: map[string]any{"line": te.Line}}
 	case errors.Is(err, site.ErrNotFound), errors.Is(err, auth.ErrNotFound):
 		return errf(http.StatusNotFound, "not_found", "not found")
+	case errors.Is(err, shop.ErrNotFound):
+		return errf(http.StatusNotFound, "not_found", "not found")
+	case errors.Is(err, shop.ErrConflict):
+		return errf(http.StatusConflict, "conflict", "%s", err.Error())
+	case errors.Is(err, shop.ErrOutOfStock):
+		return errf(http.StatusConflict, "out_of_stock", "%s", err.Error())
+	case errors.Is(err, shop.ErrInvalid):
+		return errf(http.StatusUnprocessableEntity, "invalid", "%s", strings.TrimPrefix(err.Error(), "shop: invalid: "))
 	case errors.As(err, &cm):
 		return errf(http.StatusBadRequest, "bad_request", "%s", cm.Msg)
 	}

@@ -1,0 +1,12 @@
+{{define "main"}}
+<article class="entry">
+  <header class="entry__header wrap-narrow">
+    <h1>{{.FrontHeading}}</h1>
+  </header>
+  <div class="prose wrap-narrow">
+{{.Entry.HTML}}
+  </div>
+</article>
+{{template "partials/comments" .}}
+{{template "partials/trending" .}}
+{{end}}

@@ -228,6 +228,7 @@ func (s *Server) home(ctx context.Context, st *tenant.Site, base, listPath strin
 		v.Page.Title = set.Title + titleSep(set) + "Page " + strconv.Itoa(page)
 	}
 	v.Page.Description = firstNonEmpty(set.Description, set.Tagline)
+	lds := []any{websiteLD(set, base)}
 	if set.PostsPage != "" && listPath == "/"+set.PostsPage+"/" {
 		// The posts page keeps the title and description of its WordPress page.
 		e, err := st.Store.GetEntryBySlug(ctx, set.PostsPage)
@@ -240,11 +241,12 @@ func (s *Server) home(ctx context.Context, st *tenant.Site, base, listPath strin
 			if page > 1 {
 				v.Page.Title += titleSep(set) + "Page " + strconv.Itoa(page)
 			}
+			lds = append(lds, breadcrumbLD([]crumb{{set.Title, base + "/"}, {e.Title, base + listPath}}))
 		}
 	}
 	v.Page.Canonical = pageURL(base+listPath, page)
 	v.Page.PrevURL, v.Page.NextURL = v.Pager.PrevURL, v.Pager.NextURL
-	v.Page.JSONLD = jsonLD(websiteLD(set, base))
+	v.Page.JSONLD = jsonLD(lds...)
 	return s.render(st, "home", v, http.StatusOK)
 }
 
@@ -284,6 +286,7 @@ func (s *Server) archive(ctx context.Context, st *tenant.Site, base, taxonomy, s
 	v.Page.Description = firstNonEmpty(term.Description, term.Name+" articles from "+set.Title+".")
 	v.Page.Canonical = pageURL(tv.URL, page)
 	v.Page.PrevURL, v.Page.NextURL = v.Pager.PrevURL, v.Pager.NextURL
+	v.Page.Robots = term.Robots
 	if total == 0 {
 		v.Page.Robots = "noindex, follow"
 	}
@@ -361,8 +364,11 @@ func (s *Server) entryPage(ctx context.Context, st *tenant.Site, base string, e 
 		}
 		crumbs = append(crumbs, crumb{e.Title, ev.URL})
 		lds = append(lds, breadcrumbLD(crumbs))
-	} else if e.Type == "page" {
+	} else if e.Type == "page" || e.Type == "landing" {
 		lds = append(lds, map[string]any{"@context": "https://schema.org", "@type": "WebPage", "name": e.Title, "url": ev.URL})
+	}
+	if (e.Type == "page" || e.Type == "landing") && e.Slug != set.FrontPage {
+		lds = append(lds, breadcrumbLD([]crumb{{set.Title, base + "/"}, {e.Title, ev.URL}}))
 	}
 	if faq := faqLD(e.Doc); faq != nil {
 		lds = append(lds, faq)

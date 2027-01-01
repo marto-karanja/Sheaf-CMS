@@ -447,3 +447,123 @@ func TestStaticFrontPage(t *testing.T) {
 		t.Error("posts page does not use its page's title")
 	}
 }
+
+// Static pages and the posts page keep a BreadcrumbList (sites migrated from
+// WordPress had one); the front page does not. A category marked noindex stays
+// out of search results and the sitemap.
+func TestBreadcrumbsAndTermRobots(t *testing.T) {
+	reg, err := tenant.Open(t.TempDir(), themesDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reg.Close()
+	reg.GenTTL = 0
+	ctx := context.Background()
+	st, err := reg.AddSite(ctx, "demo", "Demo Site", "article", []string{"demo.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Demo(ctx, st.Store); err != nil {
+		t.Fatal(err)
+	}
+	mk := func(typ, slug, title string) *site.Entry {
+		e, err := st.Store.CreateEntry(ctx, site.NewEntry{Type: typ, Slug: slug, Title: title, Status: "published",
+			Doc: content.NewDoc(content.Para("Text for " + title + "."))}, "test", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	home, about, blog := mk("page", "home", "Home"), mk("page", "about", "About"), mk("page", "blog", "Blog")
+	tool := mk("landing", "invoice-generator", "Invoice Generator")
+	_, _, _ = home, about, tool
+	if _, err := st.Store.CreateEntry(ctx, site.NewEntry{Type: "post", Slug: "thin-post", Title: "Thin post", Status: "published", Categories: []string{"thin-stuff"},
+		Doc: content.NewDoc(content.Para("Hello."))}, "test", ""); err != nil {
+		t.Fatal(err)
+	}
+	set := st.Store.Settings()
+	set.FrontPage, set.PostsPage = "home", blog.Slug
+	if err := st.Store.SaveSettings(ctx, set, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Store.UpsertTerm(ctx, site.ImportedTerm{Taxonomy: "category", Slug: "thin-stuff", Name: "Thin Stuff", Robots: "noindex"}); err != nil {
+		t.Fatal(err)
+	}
+	h := (&Server{Reg: reg}).Handler()
+	crumbs := func(path string) bool {
+		return strings.Contains(body(t, get(t, h, "demo.test", path)), `"BreadcrumbList"`)
+	}
+	if !crumbs("/about/") {
+		t.Error("a static page lacks breadcrumbs")
+	}
+	if !crumbs("/invoice-generator/") {
+		t.Error("a landing page lacks breadcrumbs")
+	}
+	if b := body(t, get(t, h, "demo.test", "/invoice-generator/")); !strings.Contains(b, `"WebPage"`) {
+		t.Error("a landing page has no page-level structured data")
+	}
+	if !crumbs("/blog/") {
+		t.Error("the posts page lacks breadcrumbs")
+	}
+	if crumbs("/") {
+		t.Error("the front page has breadcrumbs")
+	}
+	b := body(t, get(t, h, "demo.test", "/about/"))
+	if !strings.Contains(b, `"name":"About"`) || !strings.Contains(b, `"position":2`) {
+		t.Errorf("breadcrumb content: %.400s", b)
+	}
+
+	// A noindex category: the archive says so, and the sitemap leaves it out.
+	b = body(t, get(t, h, "demo.test", "/category/thin-stuff/"))
+	if !strings.Contains(b, `<meta name="robots" content="noindex">`) {
+		t.Errorf("noindex category archive: %.600s", b)
+	}
+	if b := body(t, get(t, h, "demo.test", "/category/guides/")); strings.Contains(b, `name="robots"`) {
+		t.Error("an ordinary category got a robots tag")
+	}
+	sm := body(t, get(t, h, "demo.test", "/sitemap.xml"))
+	if strings.Contains(sm, "/category/thin-stuff/") || !strings.Contains(sm, "/category/guides/") {
+		t.Errorf("sitemap categories: %.800s", sm)
+	}
+}
+
+// The tool theme gives a static front page the page's own heading as its h1.
+func TestToolThemeFrontPage(t *testing.T) {
+	reg, err := tenant.Open(t.TempDir(), themesDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reg.Close()
+	reg.GenTTL = 0
+	ctx := context.Background()
+	st, err := reg.AddSite(ctx, "demo", "Demo Site", "tool", []string{"demo.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, err := st.Store.CreateEntry(ctx, site.NewEntry{Type: "page", Slug: "home", Title: "Home", Status: "published",
+		Doc: content.NewDoc(content.H(2, "Financial ToolBox Info"), content.Para("Welcome in."))}, "test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := st.Store.Settings()
+	set.FrontPage = home.Slug
+	if err := st.Store.SaveSettings(ctx, set, "test"); err != nil {
+		t.Fatal(err)
+	}
+	h := (&Server{Reg: reg}).Handler()
+	b := body(t, get(t, h, "demo.test", "/"))
+	if !strings.Contains(b, "<h1>Financial ToolBox Info</h1>") || !strings.Contains(b, "Welcome in.") || strings.Contains(b, "<h1>Home</h1>") {
+		t.Errorf("front page heading: %.800s", b)
+	}
+	if n := strings.Count(b, "Financial ToolBox Info</h"); n != 1 {
+		t.Errorf("front heading appears %d times", n)
+	}
+	// Other pages keep their own title.
+	if _, err := st.Store.CreateEntry(ctx, site.NewEntry{Type: "page", Slug: "about", Title: "About", Status: "published",
+		Doc: content.NewDoc(content.H(2, "Who we are"), content.Para("x"))}, "test", ""); err != nil {
+		t.Fatal(err)
+	}
+	if b := body(t, get(t, h, "demo.test", "/about/")); !strings.Contains(b, "<h1>About</h1>") {
+		t.Error("an ordinary page lost its title")
+	}
+}

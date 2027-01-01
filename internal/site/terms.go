@@ -19,14 +19,15 @@ type Term struct {
 	Slug        string `json:"slug"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	Robots      string `json:"robots,omitempty"` // e.g. "noindex, follow"; blank is the default
 	Count       int    `json:"count,omitempty"`
 }
 
 // TermBySlug finds a term.
 func (s *Store) TermBySlug(ctx context.Context, taxonomy, slug string) (*Term, error) {
 	var t Term
-	err := s.rqRow(ctx, `SELECT id, taxonomy, slug, name, description FROM terms WHERE taxonomy = ? AND slug = ?`,
-		taxonomy, slug).Scan(&t.ID, &t.Taxonomy, &t.Slug, &t.Name, &t.Description)
+	err := s.rqRow(ctx, `SELECT id, taxonomy, slug, name, description, robots FROM terms WHERE taxonomy = ? AND slug = ?`,
+		taxonomy, slug).Scan(&t.ID, &t.Taxonomy, &t.Slug, &t.Name, &t.Description, &t.Robots)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -35,7 +36,7 @@ func (s *Store) TermBySlug(ctx context.Context, taxonomy, slug string) (*Term, e
 
 // ListTerms lists a taxonomy with counts of published entries.
 func (s *Store) ListTerms(ctx context.Context, taxonomy string) ([]Term, error) {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT t.id, t.taxonomy, t.slug, t.name, t.description,
+	rows, err := s.db.R.QueryContext(ctx, `SELECT t.id, t.taxonomy, t.slug, t.name, t.description, t.robots,
 		(SELECT COUNT(*) FROM entry_terms et JOIN entries e ON e.id = et.entry_id WHERE et.term_id = t.id AND e.status = 'published')
 		FROM terms t WHERE t.taxonomy = ? ORDER BY t.name`, taxonomy)
 	if err != nil {
@@ -45,7 +46,7 @@ func (s *Store) ListTerms(ctx context.Context, taxonomy string) ([]Term, error) 
 	var out []Term
 	for rows.Next() {
 		var t Term
-		if err := rows.Scan(&t.ID, &t.Taxonomy, &t.Slug, &t.Name, &t.Description, &t.Count); err != nil {
+		if err := rows.Scan(&t.ID, &t.Taxonomy, &t.Slug, &t.Name, &t.Description, &t.Robots, &t.Count); err != nil {
 			return nil, err
 		}
 		out = append(out, t)

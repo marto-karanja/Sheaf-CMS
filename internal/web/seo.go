@@ -182,7 +182,7 @@ func (s *Server) sitemap(ctx context.Context, st *tenant.Site, base string) (*re
 			return nil, err
 		}
 		for _, t := range terms {
-			if t.Count > 0 {
+			if t.Count > 0 && !strings.Contains(t.Robots, "noindex") {
 				set.URLs = append(set.URLs, sitemapURL{Loc: base + "/" + tax + "/" + t.Slug + "/"})
 			}
 		}

@@ -190,6 +190,7 @@ type ImportedTerm struct {
 	Name        string
 	Description string
 	ParentSlug  string // must be imported first
+	Robots      string // "noindex, follow" and the like; blank is the default
 }
 
 // UpsertTerm creates or updates a term by (taxonomy, slug).
@@ -212,9 +213,9 @@ func (s *Store) UpsertTerm(ctx context.Context, t ImportedTerm) error {
 				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO terms (taxonomy, slug, name, description, parent_id) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT(taxonomy, slug) DO UPDATE SET name = excluded.name, description = excluded.description, parent_id = excluded.parent_id`,
-			t.Taxonomy, slug, t.Name, t.Description, parent)
+		_, err := tx.ExecContext(ctx, `INSERT INTO terms (taxonomy, slug, name, description, parent_id, robots) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT(taxonomy, slug) DO UPDATE SET name = excluded.name, description = excluded.description, parent_id = excluded.parent_id, robots = excluded.robots`,
+			t.Taxonomy, slug, t.Name, t.Description, parent, t.Robots)
 		return err
 	})
 }

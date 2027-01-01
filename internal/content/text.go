@@ -45,7 +45,8 @@ func PlainText(d *Doc) string {
 }
 
 // Excerpt returns about n characters of the document's opening text, cut at
-// a word boundary.
+// a word boundary. A paragraph that is only a short label ("Quick Answer:")
+// is skipped, since the text it introduces is what describes the page.
 func Excerpt(d *Doc, n int) string {
 	var text string
 	d.Walk(func(b *Block, _ int) bool {
@@ -53,11 +54,18 @@ func Excerpt(d *Doc, n int) string {
 			return false
 		}
 		if b.Type == "paragraph" {
-			text = strings.TrimSpace(InlineText(b.Content))
+			if t := strings.TrimSpace(InlineText(b.Content)); t != "" && !isLabel(t) {
+				text = t
+			}
 		}
 		return b.Type != "code" && b.Type != "html"
 	})
 	return Truncate(text, n)
+}
+
+// isLabel reports whether text is a short heading-like label ending in a colon.
+func isLabel(s string) bool {
+	return strings.HasSuffix(s, ":") && len([]rune(s)) <= 40
 }
 
 // Truncate shortens s to at most n runes at a word boundary, adding "…".

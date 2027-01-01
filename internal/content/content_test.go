@@ -190,3 +190,22 @@ func TestSlugify(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestExcerptSkipsLabelParagraphs(t *testing.T) {
+	d := NewDoc(Para("Quick Answer:"), Para("To accept M-Pesa payments, register for a Paybill number."), Para("Later text."))
+	if got := Excerpt(d, 200); got != "To accept M-Pesa payments, register for a Paybill number." {
+		t.Fatalf("excerpt = %q", got)
+	}
+	// A real opening sentence that happens to end in a colon, or a long one, is kept.
+	long := "Here is everything you need to know about the new rules and what they change for your business:"
+	if got := Excerpt(NewDoc(Para(long), Para("x")), 300); got != long {
+		t.Fatalf("long lead-in = %q", got)
+	}
+	// Only labels: no excerpt rather than a label.
+	if got := Excerpt(NewDoc(Para("Summary:")), 200); got != "" {
+		t.Fatalf("label only = %q", got)
+	}
+	if got := Excerpt(NewDoc(Para("Plain first paragraph."), Para("Second.")), 200); got != "Plain first paragraph." {
+		t.Fatalf("plain = %q", got)
+	}
+}

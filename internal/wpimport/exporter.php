@@ -71,6 +71,7 @@ foreach (['category', 'post_tag'] as $tax) {
       'meta' => array_filter([
         'rank_math_title' => get_term_meta($t->term_id, 'rank_math_title', true),
         'rank_math_description' => get_term_meta($t->term_id, 'rank_math_description', true),
+        'rank_math_robots' => get_term_meta($t->term_id, 'rank_math_robots', true),
       ]),
     ];
   }

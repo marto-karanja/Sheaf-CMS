@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net/url"
 	"os"
@@ -246,7 +247,7 @@ func (im *importer) importTerms(ctx context.Context) error {
 		}
 		if !im.opt.DryRun {
 			if err := im.st.UpsertTerm(ctx, site.ImportedTerm{Taxonomy: tax, Slug: slug, Name: decodeEntities(t.Name),
-				Description: decodeEntities(t.Description), ParentSlug: parent}); err != nil {
+				Description: decodeEntities(t.Description), ParentSlug: parent, Robots: termRobots(t)}); err != nil {
 				return fmt.Errorf("term %s: %w", t.Slug, err)
 			}
 		}
@@ -578,7 +579,7 @@ func (im *importer) importPost(ctx context.Context, p Post) error {
 }
 
 // convVersion changes when the converter changes, so re-runs re-convert.
-const convVersion = 7
+const convVersion = 8
 
 var seoVar = regexp.MustCompile(`%[a-z_]+%`)
 
@@ -586,7 +587,7 @@ var seoVar = regexp.MustCompile(`%[a-z_]+%`)
 func (im *importer) expandSEO(s string, p Post) string {
 	s = strings.TrimSpace(s)
 	if s == "" || !strings.Contains(s, "%") {
-		return s
+		return strings.Join(strings.Fields(decodeEntities(s)), " ")
 	}
 	year := time.Now().Format("2006")
 	vars := map[string]string{
@@ -599,7 +600,7 @@ func (im *importer) expandSEO(s string, p Post) string {
 		}
 		return ""
 	})
-	return strings.Join(strings.Fields(s), " ")
+	return strings.Join(strings.Fields(decodeEntities(s)), " ")
 }
 
 func (im *importer) redirect(ctx context.Context, from, to string) error {
@@ -730,8 +731,12 @@ func (im *importer) collectOldURLs() {
 			add(im.path(t.Link))
 		}
 	}
-	for _, t := range im.b.ProductTerms {
-		add(im.path(t.Link))
+	// WooCommerce makes an archive for every product category, even with no products
+	// in the shop at all; those empty pages are not worth keeping.
+	if len(im.b.Products) > 0 {
+		for _, t := range im.b.ProductTerms {
+			add(im.path(t.Link))
+		}
 	}
 	for _, a := range im.b.Attachments {
 		if p := im.path(a.URL); strings.HasPrefix(p, "/wp-content/uploads/") {
@@ -741,11 +746,21 @@ func (im *importer) collectOldURLs() {
 	sort.Strings(im.rep.OldURLs)
 }
 
-var entityReplacer = strings.NewReplacer("&amp;", "&", "&#038;", "&", "&#8217;", "’", "&#8216;", "‘",
-	"&#8220;", "“", "&#8221;", "”", "&#8211;", "–", "&#8212;", "—", "&#8230;", "…",
-	"&quot;", "\"", "&#039;", "'", "&#39;", "'", "&lt;", "<", "&gt;", ">", "&nbsp;", " ")
+// decodeEntities turns HTML entities in WordPress titles, names and descriptions
+// (&amp;, &rsquo;, &#8217;, ...) into plain text.
+func decodeEntities(s string) string {
+	return strings.ReplaceAll(html.UnescapeString(s), "\u00a0", " ")
+}
 
-func decodeEntities(s string) string { return entityReplacer.Replace(s) }
+// termRobots reads a Rank Math robots setting on a category or tag. The plain
+// "index" default is not kept.
+func termRobots(t Term) string {
+	robots := t.Meta.Strings("rank_math_robots")
+	if len(robots) == 0 || (len(robots) == 1 && robots[0] == "index") {
+		return ""
+	}
+	return strings.Join(robots, ", ")
+}
 
 func firstNonEmpty(v ...string) string {
 	for _, s := range v {

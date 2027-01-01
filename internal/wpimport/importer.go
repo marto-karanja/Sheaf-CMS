@@ -92,7 +92,8 @@ type importer struct {
 	homePrefix string          // path prefix of the WordPress home URL ("" or "/blog")
 	entryIDs   map[int64]int64 // WordPress post ID -> entry ID
 	woo        map[int64]*WooProduct
-	shopCur    string // currency products are sold in ("" when they are not)
+	shopCur    string           // currency products are sold in ("" when they are not)
+	catSlug    map[int64]string // WooCommerce product category ID -> shop category slug
 }
 
 // Run imports a bundle into a site.
@@ -148,6 +149,7 @@ func Run(ctx context.Context, b *Bundle, st *site.Store, opt Options) (*Report, 
 		{"terms", im.importTerms},
 		{"media", im.importMedia},
 		{"shop", im.prepareShop},
+		{"product category tree", im.importCategoryTree},
 		{"entries", im.importEntries},
 		{"redirects", im.importRedirects},
 		{"product categories", im.importProductTerms},

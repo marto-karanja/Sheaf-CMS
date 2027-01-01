@@ -1,7 +1,28 @@
 {{define "main"}}
 <div class="shop">
-  <h1>Shop</h1>
   {{- with .Shop}}
+  <h1>{{.Heading}}</h1>
+  {{- with .Intro}}<p class="muted">{{.}}</p>{{end}}
+  <form class="shop-tools" method="get" action="{{.SearchURL}}" role="search">
+    <label class="visually-hidden" for="shop-q">Search products</label>
+    <input id="shop-q" type="search" name="q" value="{{.Query}}" placeholder="Search products" maxlength="100">
+    <label class="visually-hidden" for="shop-sort">Sort by</label>
+    <select id="shop-sort" name="sort">
+      {{- range .Sorts}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+    <button class="btn btn--primary" type="submit">Search</button>
+  </form>
+  {{- if .Categories}}
+  <nav class="shop-cats" aria-label="Categories">
+    <ul>
+      <li><a href="/shop/">All products</a></li>
+      {{- range .Categories}}
+      <li class="shop-cats__d{{.Depth}}"><a href="{{.URL}}"{{if .Active}} aria-current="page"{{end}}>{{.Name}} <span class="muted">({{.Count}})</span></a></li>
+      {{- end}}
+    </ul>
+  </nav>
+  {{- end}}
+  {{- if .Query}}<p class="muted">{{.Total}} result{{if ne .Total 1}}s{{end}} for “{{.Query}}”</p>{{end}}
   {{- if .Products}}
   <ul class="shop-grid">
     {{- range .Products}}
@@ -15,8 +36,15 @@
     {{- end}}
   </ul>
   {{- else}}
-  <p>Products are coming soon.</p>
+  <p>{{if .Query}}No products matched your search.{{else}}Products are coming soon.{{end}}</p>
   {{- end}}
+  {{- with .Paging}}{{if gt .Pages 1}}
+  <nav class="pager" aria-label="Pagination">
+    {{- if .PrevURL}}<a class="pager__prev" href="{{.PrevURL}}" rel="prev">← Previous</a>{{end}}
+    <span class="pager__count">Page {{.Page}} of {{.Pages}}</span>
+    {{- if .NextURL}}<a class="pager__next" href="{{.NextURL}}" rel="next">Next →</a>{{end}}
+  </nav>
+  {{- end}}{{end}}
   {{- end}}
 </div>
 {{end}}

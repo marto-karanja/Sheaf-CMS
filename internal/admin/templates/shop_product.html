@@ -10,6 +10,8 @@
       <h2>Selling</h2>
       <label class="field"><span>Price ({{$cur}})</span><input name="price" inputmode="decimal" value="{{if $p.Price}}{{decimal $p.Price $cur}}{{end}}" placeholder="19.99"></label>
       <label class="field"><span>Earlier price, shown struck through (optional)</span><input name="compare_price" inputmode="decimal" value="{{if $p.ComparePrice}}{{decimal $p.ComparePrice $cur}}{{end}}"></label>
+      <label class="field"><span>Categories, separated by commas</span><input name="categories" value="{{range $i, $c := .D.Cats}}{{if $i}}, {{end}}{{$c.Name}}{{end}}" placeholder="Shirts, Limited edition"></label>
+      {{- with .D.AllCats}}<p class="muted small">Existing: {{range $i, $c := .}}{{if $i}}, {{end}}{{$c.Name}}{{end}}. A new name creates a category. The first is the main one.</p>{{end}}
       <label class="field"><span>SKU (optional)</span><input name="sku" value="{{$p.SKU}}"></label>
       <label class="field"><span>In stock count (blank: do not count)</span><input name="stock" inputmode="numeric" value="{{if $p.TrackStock}}{{$p.Stock}}{{end}}"></label>
       <label class="check"><input type="checkbox" name="available" value="1" {{if $p.Available}}checked{{end}}> Available to buy</label>

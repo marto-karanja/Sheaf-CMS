@@ -41,11 +41,15 @@ func wooBundle() *Bundle {
 			{ID: 202, Type: "product", Status: "publish", Slug: "affiliate-boots", Title: "Boots", Permalink: "https://example.com/product/affiliate-boots/"},
 			{ID: 203, Type: "product", Status: "draft", Slug: "free-thing", Title: "Free thing"},
 		},
-		ProductTerms: []WooTerm{{ID: 9, Slug: "kits", Name: "Kits", Link: "https://example.com/product-category/kits/"}},
+		ProductTerms: []WooTerm{
+			{ID: 9, Parent: 8, Slug: "kits", Name: "Kits", Link: "https://example.com/product-category/kits/"},
+			{ID: 8, Slug: "clothing", Name: "Clothing &amp; Co", Link: "https://example.com/product-category/clothing/"},
+			{ID: 1, Slug: "uncategorized", Name: "Uncategorized", Link: "https://example.com/product-category/uncategorized/"},
+		},
 		Products: []WooProduct{
 			{ID: 200, Type: "simple", SKU: "AWAY-1", Price: "1500.00", RegularPrice: "2000.00", SalePrice: "1500.00", ManageStock: true,
 				StockQuantity: f64(4), StockStatus: "instock", Backorders: "no", GalleryIDs: []int64{51}, Categories: []string{"Kits"}},
-			{ID: 201, Type: "variable", Price: "800", StockStatus: "instock", Variations: []WooVariation{
+			{ID: 201, Type: "variable", Price: "800", StockStatus: "instock", Categories: []string{"Uncategorized"}, Variations: []WooVariation{
 				{ID: 301, SKU: "S-S", Status: "publish", Price: "800", ManageStock: true, StockQuantity: f64(3), StockStatus: "instock", Backorders: "no",
 					Attributes: []WooVariantA{{Name: "Size", Value: "Small"}}},
 				{ID: 302, Status: "publish", Price: "900.50", ManageStock: false, StockStatus: "outofstock",
@@ -154,7 +158,7 @@ func TestWooImport(t *testing.T) {
 	srv := &web.Server{Reg: reg}
 	for path, to := range map[string]string{
 		"/product/away-shirt/":    "/away-shirt/",
-		"/product-category/kits/": "/shop/",
+		"/product-category/kits/": "/shop/category/kits/",
 		"/my-account/":            "/",
 	} {
 		r := CheckURLs(srv.Handler(), "example.com", []string{path})[0]
@@ -222,5 +226,87 @@ func TestWooDryRunWritesNothing(t *testing.T) {
 	}
 	if _, err := st.Store.GetEntryBySlug(ctx, "away-shirt"); err == nil {
 		t.Fatal("a dry run stored an entry")
+	}
+}
+
+func TestWooCategories(t *testing.T) {
+	ctx := context.Background()
+	themes, _ := filepath.Abs("../../themes")
+	reg, err := tenant.Open(filepath.Join(t.TempDir(), "data"), themes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reg.Close()
+	st, err := reg.AddSite(ctx, "ex", "Example", "article", []string{"example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := wooBundle()
+	opt := Options{Shop: st.Shop}
+
+	// A dry run creates nothing.
+	dry, err := Run(ctx, b, st.Store, Options{Shop: st.Shop, DryRun: true})
+	if err != nil || len(dry.Errors) != 0 {
+		t.Fatalf("dry run: %v %v", err, dry.Errors)
+	}
+	if cats, _ := st.Shop.Categories(ctx); len(cats) != 0 {
+		t.Fatalf("dry run created categories: %+v", cats)
+	}
+
+	rep, err := Run(ctx, b, st.Store, opt)
+	if err != nil || len(rep.Errors) != 0 {
+		t.Fatalf("import: %v %v", err, rep.Errors)
+	}
+	if rep.Products["categories created"] != 2 {
+		t.Fatalf("report = %v", rep.Products)
+	}
+	kits, err := st.Shop.CategoryBySlug(ctx, "kits")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clothing, err := st.Shop.CategoryBySlug(ctx, "clothing")
+	if err != nil || clothing.Name != "Clothing & Co" || kits.ParentID != clothing.ID {
+		t.Fatalf("tree: kits %+v clothing %+v %v", kits, clothing, err)
+	}
+	if kits.Count != 1 || clothing.Count != 1 {
+		t.Fatalf("counts: kits %d clothing %d", kits.Count, clothing.Count)
+	}
+	if _, err := st.Shop.CategoryBySlug(ctx, "uncategorized"); err == nil {
+		t.Error("WooCommerce's default category was imported")
+	}
+	shirt, _ := st.Store.GetEntryBySlug(ctx, "away-shirt")
+	if cats, _ := st.Shop.ProductCategories(ctx, shirt.ID); len(cats) != 1 || cats[0].Slug != "kits" {
+		t.Fatalf("shirt categories = %+v", cats)
+	}
+	scarf, _ := st.Store.GetEntryBySlug(ctx, "scarf")
+	if cats, _ := st.Shop.ProductCategories(ctx, scarf.ID); len(cats) != 0 {
+		t.Fatalf("scarf was put in the default category: %+v", cats)
+	}
+
+	// Old category pages go to the new ones, or to the shop when nothing is in them.
+	for old, want := range map[string]string{
+		"/product-category/kits/":          "/shop/category/kits/",
+		"/product-category/clothing/":      "/shop/category/clothing/",
+		"/product-category/uncategorized/": "/shop/",
+	} {
+		rd, err := st.Store.LookupRedirect(ctx, old)
+		if err != nil || rd.To != want {
+			t.Errorf("%s -> %+v %v, want %s", old, rd, err, want)
+		}
+	}
+
+	// A second run changes nothing, and what you edited stays.
+	if _, err := st.Shop.SaveCategory(ctx, shop.Category{ID: kits.ID, Slug: "kits", Name: "Team kits", ParentID: clothing.ID}); err != nil {
+		t.Fatal(err)
+	}
+	rep2, err := Run(ctx, b, st.Store, opt)
+	if err != nil || len(rep2.Errors) != 0 || rep2.Products["categories created"] != 0 {
+		t.Fatalf("second run: %v %v %v", err, rep2.Errors, rep2.Products)
+	}
+	if c, _ := st.Shop.CategoryBySlug(ctx, "kits"); c.Name != "Team kits" {
+		t.Errorf("an edited category was overwritten: %+v", c)
+	}
+	if all, _ := st.Shop.Categories(ctx); len(all) != 2 {
+		t.Errorf("categories after a re-run = %d", len(all))
 	}
 }

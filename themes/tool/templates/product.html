@@ -30,6 +30,7 @@
 {{$.Entry.HTML}}
     </div>
     {{- with .SKU}}<p class="muted">SKU: {{.}}</p>{{end}}
+    {{- with .Categories}}<p class="muted">Categories: {{range $i, $c := .}}{{if $i}}, {{end}}<a href="{{$c.URL}}">{{$c.Name}}</a>{{end}}</p>{{end}}
   </div>
 </article>
 {{- end}}

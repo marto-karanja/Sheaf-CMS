@@ -271,30 +271,126 @@ type CatalogueItem struct {
 // ListProducts returns published products, newest first. Unavailable ones are
 // included (the page still exists) and shown as sold out.
 func (s *Service) ListProducts(ctx context.Context, limit, offset int) ([]CatalogueItem, int, error) {
-	return s.listProducts(ctx, limit, offset, true)
+	return s.FindProducts(ctx, ProductQuery{Limit: limit, Offset: offset})
 }
 
 // ListAllProducts is ListProducts for the admin: product pages in any status.
 func (s *Service) ListAllProducts(ctx context.Context, limit, offset int) ([]CatalogueItem, int, error) {
-	return s.listProducts(ctx, limit, offset, false)
+	return s.FindProducts(ctx, ProductQuery{Limit: limit, Offset: offset, AnyStatus: true})
 }
 
-func (s *Service) listProducts(ctx context.Context, limit, offset int, publishedOnly bool) ([]CatalogueItem, int, error) {
-	where := ""
-	if publishedOnly {
-		where = " WHERE e.status = 'published'"
+// Sort orders for ProductQuery.
+const (
+	SortNewest    = "newest"
+	SortPriceAsc  = "price-asc"
+	SortPriceDesc = "price-desc"
+	SortName      = "name"
+)
+
+// ValidSort reports whether s names a sort order (blank means the default).
+func ValidSort(s string) bool {
+	switch s {
+	case "", SortNewest, SortPriceAsc, SortPriceDesc, SortName:
+		return true
 	}
+	return false
+}
+
+// ProductQuery filters the catalogue.
+type ProductQuery struct {
+	Category  int64  // a category id: its products and those of its subcategories
+	Search    string // words that must all appear in the title, summary, SKU, variant or category names
+	Sort      string // one of the Sort constants; blank is newest first
+	AnyStatus bool   // include unpublished product pages (the admin)
+	Limit     int
+	Offset    int
+}
+
+// likeEscape makes text safe inside a LIKE pattern that uses ESCAPE '\'.
+func likeEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+// searchWords splits a search into at most six lower-case words.
+func searchWords(q string) []string {
+	var out []string
+	for _, w := range strings.Fields(strings.ToLower(q)) {
+		if r := []rune(w); len(r) > 40 {
+			w = string(r[:40])
+		}
+		out = append(out, w)
+		if len(out) == 6 {
+			break
+		}
+	}
+	return out
+}
+
+// FindProducts returns one page of products and the total that match.
+func (s *Service) FindProducts(ctx context.Context, pq ProductQuery) ([]CatalogueItem, int, error) {
+	var where []string
+	var args []any
+	if !pq.AnyStatus {
+		where = append(where, "e.status = 'published'")
+	}
+	if pq.Category != 0 {
+		all, err := s.Categories(ctx)
+		if err != nil {
+			return nil, 0, err
+		}
+		ids := descendants(all, pq.Category)
+		ph := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+		where = append(where, "p.entry_id IN (SELECT entry_id FROM entry_terms WHERE term_id IN ("+ph+"))")
+		for _, id := range ids {
+			args = append(args, id)
+		}
+	}
+	words := searchWords(pq.Search)
+	for _, w := range words {
+		pat := "%" + likeEscape(w) + "%"
+		where = append(where, `(e.title LIKE ? ESCAPE '\' OR e.excerpt LIKE ? ESCAPE '\' OR p.sku LIKE ? ESCAPE '\'
+			OR EXISTS (SELECT 1 FROM shop_variants v WHERE v.entry_id = p.entry_id AND (v.name LIKE ? ESCAPE '\' OR v.sku LIKE ? ESCAPE '\'))
+			OR EXISTS (SELECT 1 FROM entry_terms et JOIN terms t ON t.id = et.term_id AND t.taxonomy = '`+CatTaxonomy+`'
+				WHERE et.entry_id = p.entry_id AND t.name LIKE ? ESCAPE '\'))`)
+		args = append(args, pat, pat, pat, pat, pat, pat)
+	}
+	clause := ""
+	if len(where) > 0 {
+		clause = " WHERE " + strings.Join(where, " AND ")
+	}
+	var total int
+	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM shop_products p JOIN entries e ON e.id = p.entry_id`+clause, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	const lowest = `COALESCE((SELECT MIN(CASE WHEN v.price > 0 THEN v.price ELSE p.price END) FROM shop_variants v WHERE v.entry_id = p.entry_id AND v.available = 1), p.price)`
+	order := "COALESCE(e.published_at, e.created_at) DESC, e.id DESC"
+	switch pq.Sort {
+	case SortPriceAsc:
+		order = lowest + " ASC, e.id DESC"
+	case SortPriceDesc:
+		order = lowest + " DESC, e.id DESC"
+	case SortName:
+		order = "e.title COLLATE NOCASE ASC, e.id DESC"
+	}
+	orderArgs := []any{}
+	if len(words) > 0 && pq.Sort == "" {
+		// Best matches first: the whole phrase in the title, then the rest.
+		order = "CASE WHEN e.title LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, " + order
+		orderArgs = append(orderArgs, "%"+likeEscape(strings.ToLower(strings.Join(words, " ")))+"%")
+	}
+	limit := pq.Limit
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
-	var total int
-	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM shop_products p JOIN entries e ON e.id = p.entry_id`+where).Scan(&total); err != nil {
-		return nil, 0, err
+	offset := pq.Offset
+	if offset < 0 {
+		offset = 0
 	}
+	qargs := append(append(append([]any{}, args...), orderArgs...), limit, offset)
 	rows, err := s.db.R.QueryContext(ctx, `SELECT p.entry_id, p.sku, p.price, p.compare_price, p.available, p.track_stock, p.stock, p.supplier_url, p.supplier_cost, p.gallery_json,
 		e.slug, e.title, e.excerpt, e.featured_image, e.status
-		FROM shop_products p JOIN entries e ON e.id = p.entry_id`+where+`
-		ORDER BY COALESCE(e.published_at, e.created_at) DESC, e.id DESC LIMIT ? OFFSET ?`, limit, offset)
+		FROM shop_products p JOIN entries e ON e.id = p.entry_id`+clause+`
+		ORDER BY `+order+` LIMIT ? OFFSET ?`, qargs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -311,6 +407,9 @@ func (s *Service) listProducts(ctx context.Context, limit, offset int, published
 		out = append(out, it)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 	for i := range out {
 		if out[i].Variants, err = loadVariants(ctx, s.db.R, out[i].EntryID); err != nil {
 			return nil, 0, err

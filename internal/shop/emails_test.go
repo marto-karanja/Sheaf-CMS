@@ -189,8 +189,10 @@ func TestEmailRetryBackoffAndGivingUp(t *testing.T) {
 	}
 
 	// A refused address is final at once.
+	f.svc.Mailer = nil // placing and paying orders kick a background flush; only the test should flush
 	o2 := f.order("KES", 1000)
 	f.pay(o2, "bank")
+	f.svc.Mailer = mem
 	mem.Fail = &mailer.PermanentError{Err: errors.New("550 no such user")}
 	if _, failed, _ := f.svc.FlushEmails(ctx, 10); failed != 1 {
 		t.Fatalf("failed = %d", failed)
@@ -201,7 +203,10 @@ func TestEmailRetryBackoffAndGivingUp(t *testing.T) {
 	}
 	// Retrying puts it back; a sent message cannot be retried.
 	mem.Fail = nil
-	if err := f.svc.RetryEmail(ctx, e2.ID); err != nil {
+	f.svc.Mailer = nil // RetryEmail also kicks a background flush
+	err2 := f.svc.RetryEmail(ctx, e2.ID)
+	f.svc.Mailer = mem
+	if err := err2; err != nil {
 		t.Fatal(err)
 	}
 	if s, _, _ := f.svc.FlushEmails(ctx, 10); s != 1 {
@@ -212,8 +217,10 @@ func TestEmailRetryBackoffAndGivingUp(t *testing.T) {
 	}
 
 	// Many temporary failures end in failure.
+	f.svc.Mailer = nil
 	o3 := f.order("KES", 1000)
 	f.pay(o3, "bank")
+	f.svc.Mailer = mem
 	mem.Fail = errors.New("timeout")
 	for i := 0; i < mailMaxAttempts+1; i++ {
 		f.advance(7 * time.Hour)

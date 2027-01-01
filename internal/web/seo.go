@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/marto-karanja/sheaf-cms/internal/content"
+	"github.com/marto-karanja/sheaf-cms/internal/shop"
 	"github.com/marto-karanja/sheaf-cms/internal/site"
 	"github.com/marto-karanja/sheaf-cms/internal/tenant"
 )
@@ -159,6 +160,22 @@ func (s *Server) sitemap(ctx context.Context, st *tenant.Site, base string) (*re
 		}
 		set.URLs = append(set.URLs, sitemapURL{Loc: base + st.Store.Permalink(e), LastMod: e.UpdatedAt.UTC().Format(time.RFC3339)})
 	}
+	if st.Store.Settings().ShopEnabled {
+		if _, total, err := st.Shop.FindProducts(ctx, shop.ProductQuery{Limit: 1}); err != nil {
+			return nil, err
+		} else if total > 0 {
+			set.URLs = append(set.URLs, sitemapURL{Loc: base + "/shop/"})
+			cats, err := st.Shop.Categories(ctx)
+			if err != nil {
+				return nil, err
+			}
+			for _, c := range cats {
+				if c.Count > 0 {
+					set.URLs = append(set.URLs, sitemapURL{Loc: base + "/shop/category/" + c.Slug + "/"})
+				}
+			}
+		}
+	}
 	for _, tax := range []string{"category", "tag"} {
 		terms, err := st.Store.ListTerms(ctx, tax)
 		if err != nil {
@@ -170,6 +187,16 @@ func (s *Server) sitemap(ctx context.Context, st *tenant.Site, base string) (*re
 			}
 		}
 	}
+	// A WordPress-imported /shop/ page and the shop front are the same address.
+	seen := map[string]bool{}
+	urls := set.URLs[:0]
+	for _, u := range set.URLs {
+		if !seen[u.Loc] {
+			seen[u.Loc] = true
+			urls = append(urls, u)
+		}
+	}
+	set.URLs = urls
 	var buf bytes.Buffer
 	buf.WriteString(xml.Header)
 	if err := xml.NewEncoder(&buf).Encode(set); err != nil {

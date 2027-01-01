@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"math"
 	"regexp"
 	"strings"
 
+	"github.com/marto-karanja/sheaf-cms/internal/content"
 	"github.com/marto-karanja/sheaf-cms/internal/shop"
 	"github.com/marto-karanja/sheaf-cms/internal/site"
 )
@@ -94,16 +96,110 @@ func (im *importer) wooPageTarget(p Post) (target string, ok bool) {
 	return "", false
 }
 
-// importProductTerms sends old product category pages to the shop.
+// uncategorized is WooCommerce's built-in default category: not worth a menu entry.
+const wooDefaultCategory = "uncategorized"
+
+// importCategoryTree creates the shop categories that product categories map to,
+// parents first. A category that already exists (same address) is left as it
+// is, so changes made in sheaf survive a re-run.
+func (im *importer) importCategoryTree(ctx context.Context) error {
+	im.catSlug = map[int64]string{}
+	if len(im.b.Products) == 0 || im.shopCur == "" || im.opt.Shop == nil || len(im.b.ProductTerms) == 0 {
+		return nil
+	}
+	byID := map[int64]WooTerm{}
+	for _, t := range im.b.ProductTerms {
+		if content.Slugify(t.Slug) != wooDefaultCategory {
+			byID[t.ID] = t
+		}
+	}
+	existing := map[string]shop.Category{}
+	if !im.opt.DryRun {
+		all, err := im.opt.Shop.Categories(ctx)
+		if err != nil {
+			return err
+		}
+		for _, c := range all {
+			existing[c.Slug] = c
+		}
+	}
+	made := 0
+	done := map[int64]bool{}
+	for pass := 0; pass < 8 && len(done) < len(byID); pass++ {
+		for _, t := range im.b.ProductTerms {
+			if _, ok := byID[t.ID]; !ok || done[t.ID] {
+				continue
+			}
+			if _, parentKnown := byID[t.Parent]; t.Parent != 0 && parentKnown && !done[t.Parent] {
+				continue // its parent comes first
+			}
+			done[t.ID] = true
+			slug := content.Slugify(t.Slug)
+			if slug == "" {
+				slug = content.Slugify(t.Name)
+			}
+			im.catSlug[t.ID] = slug
+			if _, ok := existing[slug]; ok || im.opt.DryRun {
+				continue
+			}
+			c := shop.Category{Slug: slug, Name: html.UnescapeString(t.Name)}
+			if p, ok := existing[im.catSlug[t.Parent]]; ok && t.Parent != 0 {
+				c.ParentID = p.ID
+			}
+			id, err := im.opt.Shop.SaveCategory(ctx, c)
+			if err != nil && c.ParentID != 0 && errors.Is(err, shop.ErrInvalid) {
+				// Nested deeper than the shop allows: keep it, one level up.
+				c.ParentID = 0
+				id, err = im.opt.Shop.SaveCategory(ctx, c)
+				im.note(fmt.Sprintf("product category %q is nested deeper than three levels: made top-level", c.Name))
+			}
+			if err != nil {
+				im.rep.Errors = append(im.rep.Errors, fmt.Sprintf("product category %q: %v", t.Name, err))
+				delete(im.catSlug, t.ID)
+				continue
+			}
+			c.ID = id
+			existing[slug] = c
+			made++
+		}
+	}
+	if made > 0 {
+		im.rep.Products["categories created"] += made
+	}
+	return nil
+}
+
+// productCategoryNames lists the categories a product goes in.
+func (im *importer) productCategoryNames(wp *WooProduct) []string {
+	var out []string
+	for _, n := range wp.Categories {
+		n = strings.TrimSpace(html.UnescapeString(n))
+		if n != "" && content.Slugify(n) != wooDefaultCategory {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// importProductTerms sends old product category pages to the matching shop
+// category, or to the shop when that category has no products.
 func (im *importer) importProductTerms(ctx context.Context) error {
 	if len(im.b.Products) == 0 {
 		return nil
 	}
 	for _, t := range im.b.ProductTerms {
-		if old := im.path(t.Link); old != "" && old != "/shop/" {
-			if err := im.redirect(ctx, old, "/shop/"); err != nil {
-				return err
+		old := im.path(t.Link)
+		if old == "" || old == "/shop/" {
+			continue
+		}
+		target := "/shop/"
+		if slug := im.catSlug[t.ID]; slug != "" && !im.opt.DryRun && im.opt.Shop != nil {
+			if c, err := im.opt.Shop.CategoryBySlug(ctx, slug); err == nil && c.Count > 0 {
+				target = "/shop/category/" + slug + "/"
 			}
+		}
+		if err := im.redirect(ctx, old, target); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -299,6 +395,11 @@ func (im *importer) applyProduct(ctx context.Context, res *site.ImportResult, pr
 	}
 	im.rep.Products["for sale"]++
 	im.rep.Variants += len(pr.Variants)
+	if names := im.productCategoryNames(wp); len(names) > 0 {
+		if err := im.opt.Shop.SetProductCategories(ctx, res.ID, names); err != nil {
+			im.rep.Errors = append(im.rep.Errors, fmt.Sprintf("product %d categories: %v", wp.ID, err))
+		}
+	}
 	return nil
 }
 

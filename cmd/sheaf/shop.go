@@ -23,7 +23,13 @@ const shopUsage = `Usage:
   sheaf shop product list SITE
   sheaf shop product set SITE SLUG --price N [--compare N] [--sku S] [--track --stock N] [--unavailable]
         [--supplier-url URL] [--supplier-cost N] [--image PATH]... [--variant "Name[:price[:stock]]"]...
+        [--category NAME]...
       Makes the page with that slug a product (or updates it). A variant with a stock number is tracked.
+      Categories are replaced by the --category names given (none given: unchanged); new names create categories.
+  sheaf shop category list SITE
+  sheaf shop category set SITE SLUG [--name TEXT] [--parent SLUG] [--description TEXT]
+      Creates the category (a name is needed) or changes it. --parent "" makes it top-level.
+  sheaf shop category delete SITE SLUG
   sheaf shop product show SITE SLUG
   sheaf shop product remove SITE SLUG
   sheaf shop kinds                                   payment provider kinds and their settings
@@ -118,6 +124,8 @@ func cmdShop(ctx context.Context, reg *tenant.Registry, args []string) error {
 		return printJSON(cfg)
 	case "product":
 		return cmdShopProduct(ctx, reg, args[1:])
+	case "category":
+		return cmdShopCategory(ctx, reg, args[1:])
 	case "provider":
 		return cmdShopProvider(ctx, reg, args[1:])
 	case "order":
@@ -366,7 +374,14 @@ func cmdShopProduct(ctx context.Context, reg *tenant.Registry, args []string) er
 		if err != nil {
 			return err
 		}
-		return printJSON(p)
+		cats, err := st.Shop.ProductCategories(ctx, e.ID)
+		if err != nil {
+			return err
+		}
+		return printJSON(struct {
+			*shop.Product
+			Categories []shop.Category `json:"categories,omitempty"`
+		}{p, cats})
 	case "remove":
 		if err := st.Shop.RemoveProduct(ctx, e.ID); err != nil {
 			return err
@@ -383,9 +398,10 @@ func cmdShopProduct(ctx context.Context, reg *tenant.Registry, args []string) er
 		unavailable := fs.Bool("unavailable", false, "show as sold out")
 		surl := fs.String("supplier-url", "", "where you order it from")
 		scost := fs.Int64("supplier-cost", 0, "what the supplier charges, in minor units")
-		var images, variants stringList
+		var images, variants, categories stringList
 		fs.Var(&images, "image", "extra picture path or https link (repeatable)")
 		fs.Var(&variants, "variant", "Name[:price[:stock]] (repeatable)")
+		fs.Var(&categories, "category", "category name or slug (repeatable; replaces the product's categories)")
 		if err := fs.Parse(args[3:]); err != nil {
 			return err
 		}
@@ -409,6 +425,11 @@ func cmdShopProduct(ctx context.Context, reg *tenant.Registry, args []string) er
 		}
 		if err := st.Shop.SetProduct(ctx, p); err != nil {
 			return err
+		}
+		if len(categories) > 0 {
+			if err := st.Shop.SetProductCategories(ctx, e.ID, categories); err != nil {
+				return err
+			}
 		}
 		fmt.Printf("%s is now a product (%d variants)\n", e.Slug, len(p.Variants))
 		return nil
@@ -470,4 +491,94 @@ func cmdShopMail(ctx context.Context, reg *tenant.Registry, args []string) error
 		return st.Shop.RetryEmail(ctx, id)
 	}
 	return fmt.Errorf("unknown mail command %q", sub)
+}
+
+func cmdShopCategory(ctx context.Context, reg *tenant.Registry, args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: sheaf shop category list|set|delete SITE ...")
+	}
+	st, err := siteArg(reg, args[1:])
+	if err != nil {
+		return err
+	}
+	cats, err := st.Shop.Categories(ctx)
+	if err != nil {
+		return err
+	}
+	find := func(slug string) *shop.Category {
+		for i := range cats {
+			if cats[i].Slug == slug {
+				return &cats[i]
+			}
+		}
+		return nil
+	}
+	switch args[0] {
+	case "list":
+		slugOf := map[int64]string{}
+		for _, c := range cats {
+			slugOf[c.ID] = c.Slug
+		}
+		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, "CATEGORY\tSLUG\tPARENT\tPRODUCTS")
+		for _, n := range shop.CategoryTree(cats) {
+			fmt.Fprintf(tw, "%s%s\t%s\t%s\t%d\n", strings.Repeat("  ", n.Depth), n.Name, n.Slug, slugOf[n.ParentID], n.Count)
+		}
+		return tw.Flush()
+	case "set":
+		if len(args) < 3 {
+			return fmt.Errorf("usage: sheaf shop category set SITE SLUG [--name TEXT] [--parent SLUG] [--description TEXT]")
+		}
+		fs := flag.NewFlagSet("shop category set", flag.ContinueOnError)
+		name := fs.String("name", "", "name")
+		parent := fs.String("parent", "", "parent category slug (empty: top level)")
+		desc := fs.String("description", "", "text shown on the category page")
+		if err := fs.Parse(args[3:]); err != nil {
+			return err
+		}
+		given := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+		c := shop.Category{Slug: args[2]}
+		if ex := find(args[2]); ex != nil {
+			c = *ex
+		} else if *name == "" {
+			return fmt.Errorf("a new category needs --name")
+		}
+		if given["name"] {
+			c.Name = *name
+		}
+		if given["description"] {
+			c.Description = *desc
+		}
+		if given["parent"] {
+			c.ParentID = 0
+			if *parent != "" {
+				p := find(*parent)
+				if p == nil {
+					return fmt.Errorf("no category with slug %q to use as parent", *parent)
+				}
+				c.ParentID = p.ID
+			}
+		}
+		id, err := st.Shop.SaveCategory(ctx, c)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("saved category %s (id %d)\n", c.Slug, id)
+		return nil
+	case "delete":
+		if len(args) < 3 {
+			return fmt.Errorf("usage: sheaf shop category delete SITE SLUG")
+		}
+		c := find(args[2])
+		if c == nil {
+			return fmt.Errorf("no category with slug %q", args[2])
+		}
+		if err := st.Shop.DeleteCategory(ctx, c.ID); err != nil {
+			return err
+		}
+		fmt.Printf("deleted category %s; its products stay in the shop\n", c.Slug)
+		return nil
+	}
+	return fmt.Errorf("unknown category command %q", args[0])
 }

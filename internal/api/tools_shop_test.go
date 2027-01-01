@@ -163,3 +163,88 @@ func toJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
+
+func TestShopCategoryTools(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if err := e.st.Shop.SaveConfig(ctx, shop.Config{Currency: "KES"}); err != nil {
+		t.Fatal(err)
+	}
+	ro := &mcp{e: e, tok: e.token("reader", auth.ScopeRead, auth.ScopeShopRead)}
+	m := &mcp{e: e, tok: e.token("shopper", auth.ScopeRead, auth.ScopeDrafts, auth.ScopeShopRead, auth.ScopeShopWrite)}
+
+	// Read-only tokens can look but not change.
+	if _, ce := ro.call("set_product_category", map[string]any{"name": "Kit"}); ce == nil || ce["code"] != "missing_scope" {
+		t.Fatalf("read-only token set a category: %v", ce)
+	}
+	if got := ro.must("list_product_categories", map[string]any{}); got["categories"] != nil {
+		t.Fatalf("no categories yet: %v", got)
+	}
+
+	got := m.must("set_product_category", map[string]any{"name": "Kit", "description": "All the kit"})
+	if got["created"] != true || got["slug"] != "kit" || !strings.HasSuffix(got["url"].(string), "/shop/category/kit/") {
+		t.Fatalf("create = %v", got)
+	}
+	got = m.must("set_product_category", map[string]any{"slug": "shirts", "name": "Shirts", "parent": "kit"})
+	if got["created"] != true || got["slug"] != "shirts" {
+		t.Fatalf("create child = %v", got)
+	}
+	// Changing keeps what is not given.
+	got = m.must("set_product_category", map[string]any{"slug": "shirts", "description": "Home and away"})
+	if got["created"] != false || got["name"] != "Shirts" {
+		t.Fatalf("update = %v", got)
+	}
+	if c, _ := e.st.Shop.CategoryBySlug(ctx, "shirts"); c.ParentID == 0 || c.Description != "Home and away" {
+		t.Fatalf("partial update lost the parent: %+v", c)
+	}
+	// Unknown parent, missing name, cycles and bad input are refused.
+	for name, args := range map[string]map[string]any{
+		"unknown parent": {"slug": "shirts", "parent": "nope"},
+		"no name":        {"slug": "brand-new"},
+		"own child":      {"slug": "kit", "parent": "shirts"},
+	} {
+		if _, ce := m.call("set_product_category", args); ce == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	if got = m.must("set_product_category", map[string]any{"slug": "shirts", "parent": ""}); got["created"] != false {
+		t.Fatalf("make top-level = %v", got)
+	}
+	if c, _ := e.st.Shop.CategoryBySlug(ctx, "shirts"); c.ParentID != 0 {
+		t.Fatalf("parent not cleared: %+v", c)
+	}
+
+	// Products join categories through set_product, and list_products filters by them.
+	page := m.must("create_draft", map[string]any{"title": "Away Shirt", "type": "page", "text": "A shirt."})
+	got = m.must("set_product", map[string]any{"id": num(page["id"]), "price": "19.99", "categories": []string{"Shirts", "Limited"}})
+	cats, _ := got["categories"].([]any)
+	if len(cats) != 2 || cats[0].(map[string]any)["slug"] != "shirts" {
+		t.Fatalf("set_product categories = %v", got["categories"])
+	}
+	other := m.must("create_draft", map[string]any{"title": "Club Scarf", "type": "page", "text": "A scarf."})
+	m.must("set_product", map[string]any{"id": num(other["id"]), "price": "9.00"})
+
+	list := m.must("list_products", map[string]any{"category": "shirts"})
+	if ps, _ := list["products"].([]any); len(ps) != 1 || ps[0].(map[string]any)["slug"] != "away-shirt" {
+		t.Fatalf("filtered list = %v", list)
+	}
+	if list = m.must("list_products", map[string]any{}); len(list["products"].([]any)) != 2 {
+		t.Fatalf("unfiltered list = %v", list)
+	}
+	if _, ce := m.call("list_products", map[string]any{"category": "ghost"}); ce == nil || ce["code"] != "bad_arguments" {
+		t.Fatalf("unknown category filter: %v", ce)
+	}
+	// Categories not mentioned stay as they are; an empty list clears.
+	m.must("set_product", map[string]any{"id": num(page["id"]), "price": "18.00"})
+	if pc, _ := e.st.Shop.ProductCategories(ctx, int64(num(page["id"]))); len(pc) != 2 {
+		t.Fatalf("categories changed by an unrelated update: %+v", pc)
+	}
+	got = m.must("set_product", map[string]any{"id": num(page["id"]), "categories": []string{}})
+	if got["categories"] != nil {
+		t.Fatalf("cleared = %v", got["categories"])
+	}
+	tree := m.must("list_product_categories", map[string]any{})["categories"].([]any)
+	if len(tree) != 3 { // kit, limited, shirts
+		t.Fatalf("categories = %v", tree)
+	}
+}

@@ -254,3 +254,73 @@ func TestShopAdminLimits(t *testing.T) {
 	expect(t, o.post(b+"settings", url.Values{"currency": {"USD"}, "lim_orders_per_hour": {"-1"}}), http.StatusBadRequest, "negative")
 	expect(t, o.post(b+"settings", url.Values{"currency": {"USD"}, "lim_orders_per_hour": {"2"}, "lim_hold_minutes": {"5"}}), http.StatusBadRequest, "hold too short")
 }
+
+func TestShopAdminCategories(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	e.user("o@example.com", "Olive", true)
+	e.user("ed@example.com", "Edie", false)
+	if err := e.adm.Auth.Grant(ctx, mustUser(t, e, "ed@example.com"), "demo", "editor"); err != nil {
+		t.Fatal(err)
+	}
+	o := e.login("o@example.com")
+	b := "/admin/s/demo/shop/"
+	expect(t, o.post(b+"settings", url.Values{"enabled": {"1"}, "currency": {"USD"}}), http.StatusSeeOther, "open shop")
+
+	expect(t, o.get(b+"categories"), http.StatusOK, "empty list")
+	expect(t, e.login("ed@example.com").get(b+"categories"), http.StatusForbidden, "editor")
+
+	expect(t, o.post(b+"categories", url.Values{"name": {"Kit"}, "description": {"Shirts and scarves"}}), http.StatusSeeOther, "add")
+	kit, err := e.st.Shop.CategoryBySlug(ctx, "kit")
+	if err != nil || kit.Description != "Shirts and scarves" {
+		t.Fatalf("category not saved: %+v %v", kit, err)
+	}
+	kid := strconv.FormatInt(kit.ID, 10)
+	expect(t, o.post(b+"categories", url.Values{"name": {"Shirts"}, "parent": {kid}}), http.StatusSeeOther, "add child")
+	shirts, _ := e.st.Shop.CategoryBySlug(ctx, "shirts")
+	if shirts.ParentID != kit.ID {
+		t.Fatalf("parent = %d", shirts.ParentID)
+	}
+	expect(t, o.post(b+"categories", url.Values{"name": {"Kit again"}, "slug": {"kit"}}), http.StatusBadRequest, "duplicate address")
+	expect(t, o.post(b+"categories", url.Values{"name": {""}}), http.StatusBadRequest, "no name")
+	sid := strconv.FormatInt(shirts.ID, 10)
+	expect(t, o.post(b+"categories/"+kid, url.Values{"name": {"Kit"}, "parent": {sid}}), http.StatusBadRequest, "under its own child")
+	expect(t, o.post(b+"categories/"+sid, url.Values{"name": {"T-shirts"}, "slug": {"shirts"}, "parent": {kid}}), http.StatusSeeOther, "rename")
+	if c, _ := e.st.Shop.CategoryBySlug(ctx, "shirts"); c.Name != "T-shirts" {
+		t.Fatalf("rename: %+v", c)
+	}
+	page := o.get(b + "categories").Body.String()
+	if !strings.Contains(page, "T-shirts") || !strings.Contains(page, "Shirts and scarves") {
+		t.Fatal("list does not show the categories")
+	}
+
+	// A product form takes category names, and shows them again.
+	about, _ := e.st.Store.GetEntryBySlug(ctx, "about")
+	id := strconv.FormatInt(about.ID, 10)
+	expect(t, o.post(b+"products/"+id, url.Values{"price": {"10"}, "available": {"1"}, "categories": {"T-shirts, Brand new , ,Kit"}}), http.StatusSeeOther, "save product with categories")
+	cats, _ := e.st.Shop.ProductCategories(ctx, about.ID)
+	if len(cats) != 3 || cats[0].Slug != "shirts" || cats[2].Slug != "kit" {
+		t.Fatalf("product categories = %+v", cats)
+	}
+	if page := o.get(b + "products/" + id).Body.String(); !strings.Contains(page, `value="T-shirts, Brand new, Kit"`) {
+		t.Error("product form does not show its categories")
+	}
+	// A form without the field leaves them alone; an empty field clears them.
+	expect(t, o.post(b+"products/"+id, url.Values{"price": {"10"}, "available": {"1"}}), http.StatusSeeOther, "save without field")
+	if cats, _ = e.st.Shop.ProductCategories(ctx, about.ID); len(cats) != 3 {
+		t.Fatalf("categories lost: %+v", cats)
+	}
+	expect(t, o.post(b+"products/"+id, url.Values{"price": {"10"}, "available": {"1"}, "categories": {""}}), http.StatusSeeOther, "clear")
+	if cats, _ = e.st.Shop.ProductCategories(ctx, about.ID); len(cats) != 0 {
+		t.Fatalf("not cleared: %+v", cats)
+	}
+
+	expect(t, o.post(b+"categories/"+kid+"/delete", url.Values{}), http.StatusSeeOther, "delete")
+	if _, err := e.st.Shop.CategoryBySlug(ctx, "kit"); !errors.Is(err, shop.ErrNotFound) {
+		t.Fatalf("not deleted: %v", err)
+	}
+	if c, _ := e.st.Shop.CategoryBySlug(ctx, "shirts"); c == nil || c.ParentID != 0 {
+		t.Fatalf("child after delete: %+v", c)
+	}
+	expect(t, o.post(b+"categories/"+kid+"/delete", url.Values{}), http.StatusNotFound, "delete twice")
+}

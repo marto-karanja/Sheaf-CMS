@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/marto-karanja/sheaf-cms/internal/content"
 	"github.com/marto-karanja/sheaf-cms/internal/shop"
 	"github.com/marto-karanja/sheaf-cms/internal/site"
 	"github.com/marto-karanja/sheaf-cms/internal/tenant"
@@ -16,13 +17,36 @@ import (
 
 // ShopView is the data of shop pages. Exactly one of the page fields is set.
 type ShopView struct {
-	Currency string
-	Products []ProductCard // the shop front
-	Product  *ProductPage
-	Cart     *CartPage
-	Checkout *CheckoutPage
-	Order    *OrderPage
-	Notice   string
+	Currency   string
+	Products   []ProductCard  // the shop front
+	Heading    string         // the page heading of a listing
+	Intro      string         // text under the heading (a category's description)
+	Categories []CategoryLink // the category menu
+	Query      string         // the search text, when searching
+	Sort       string
+	Sorts      []SortOption
+	Total      int
+	SearchURL  string // where the search form goes
+	Paging     *Pager // shop listing pages
+	Product    *ProductPage
+	Cart       *CartPage
+	Checkout   *CheckoutPage
+	Order      *OrderPage
+	Notice     string
+}
+
+// CategoryLink is a category in the shop menu or on a product page.
+type CategoryLink struct {
+	Name, URL string
+	Count     int
+	Depth     int
+	Active    bool
+}
+
+// SortOption is one choice in the sort menu.
+type SortOption struct {
+	Value, Label string
+	Selected     bool
 }
 
 // ProductCard is one product in the shop front.
@@ -41,6 +65,7 @@ type ProductPage struct {
 	OnSale      bool
 	InStock     bool
 	SKU         string
+	Categories  []CategoryLink
 	Gallery     []string
 	HasVariants bool
 	Variants    []VariantOption
@@ -237,17 +262,190 @@ func (s *Server) cartPage(pc *shop.PricedCart) *CartPage {
 
 // ---- shop front and product pages ----
 
-func (s *Server) shopIndex(ctx context.Context, st *tenant.Site, base string) (*response, error) {
+const shopPageSize = 24
+
+// parseShopPath reads a shop listing path: /shop/, /shop/page/N/,
+// /shop/category/SLUG/ and /shop/category/SLUG/page/N/.
+func parseShopPath(path string) (cat string, page int, ok bool) {
+	segs := strings.Split(strings.Trim(strings.TrimPrefix(path, "/shop/"), "/"), "/")
+	if len(segs) == 1 && segs[0] == "" {
+		return "", 1, true
+	}
+	if len(segs) >= 2 && segs[0] == "category" {
+		cat, segs = segs[1], segs[2:]
+		if cat == "" || content.Slugify(cat) != cat {
+			return "", 0, false
+		}
+	}
+	switch len(segs) {
+	case 0:
+		return cat, 1, true
+	case 2:
+		if n, err := strconv.Atoi(segs[1]); segs[0] == "page" && err == nil && n >= 2 && n <= 1000 {
+			return cat, n, true
+		}
+	}
+	return "", 0, false
+}
+
+var sortLabels = []SortOption{
+	{Value: "", Label: "Newest"}, {Value: shop.SortPriceAsc, Label: "Price: low to high"},
+	{Value: shop.SortPriceDesc, Label: "Price: high to low"}, {Value: shop.SortName, Label: "Name"},
+}
+
+// shopListing serves the shop front and its category pages. query is nil for
+// the cached pages; a search or sort comes through it and is never cached.
+// It returns nil, nil when the path is not a listing.
+func (s *Server) shopListing(ctx context.Context, st *tenant.Site, base, path string, query url.Values) (*response, error) {
+	catSlug, page, ok := parseShopPath(path)
+	if !ok {
+		return nil, nil
+	}
 	cfg, err := st.Shop.Config(ctx)
 	if err != nil {
 		return nil, err
 	}
-	items, _, err := st.Shop.ListProducts(ctx, 200, 0)
+	cats, err := st.Shop.Categories(ctx)
 	if err != nil {
 		return nil, err
 	}
+	var cat *shop.Category
+	if catSlug != "" {
+		for i := range cats {
+			if cats[i].Slug == catSlug {
+				cat = &cats[i]
+			}
+		}
+		if cat == nil {
+			return s.notFound(ctx, st, base, http.StatusNotFound)
+		}
+	}
+	q := strings.TrimSpace(query.Get("q"))
+	if r := []rune(q); len(r) > 100 {
+		q = string(r[:100])
+	}
+	sortBy := query.Get("sort")
+	if !shop.ValidSort(sortBy) {
+		sortBy = ""
+	}
+	dynamic := q != "" || sortBy != ""
+	if dynamic {
+		if n, err := strconv.Atoi(query.Get("page")); err == nil && n >= 2 && n <= 1000 {
+			page = n
+		}
+	}
+	pq := shop.ProductQuery{Search: q, Sort: sortBy, Limit: shopPageSize, Offset: (page - 1) * shopPageSize}
+	if cat != nil {
+		pq.Category = cat.ID
+	}
+	items, total, err := st.Shop.FindProducts(ctx, pq)
+	if err != nil {
+		return nil, err
+	}
+	pages := (total + shopPageSize - 1) / shopPageSize
+	if page > 1 && page > pages {
+		return s.notFound(ctx, st, base, http.StatusNotFound)
+	}
+
 	money := moneyer(cfg.Currency)
-	sv := &ShopView{Currency: cfg.Currency}
+	sv := &ShopView{Currency: cfg.Currency, Heading: "Shop", Query: q, Sort: sortBy, Total: total, Products: productCards(items, base, money)}
+	firstURL := base + "/shop/"
+	if cat != nil {
+		firstURL = base + "/shop/category/" + cat.Slug + "/"
+		sv.Heading, sv.Intro = cat.Name, cat.Description
+	}
+	sv.SearchURL = strings.TrimPrefix(firstURL, base)
+	for _, n := range shop.CategoryTree(cats) {
+		if n.Count > 0 {
+			sv.Categories = append(sv.Categories, CategoryLink{Name: n.Name, URL: base + "/shop/category/" + n.Slug + "/", Count: n.Count,
+				Depth: n.Depth, Active: cat != nil && cat.ID == n.ID})
+		}
+	}
+	for _, o := range sortLabels {
+		o.Selected = o.Value == sortBy
+		sv.Sorts = append(sv.Sorts, o)
+	}
+	if dynamic {
+		// Search and sort pages change with the query and are never indexed.
+		sv.Paging = &Pager{Page: page, Pages: pages}
+		link := func(p int) string {
+			v := url.Values{}
+			if q != "" {
+				v.Set("q", q)
+			}
+			if sortBy != "" {
+				v.Set("sort", sortBy)
+			}
+			if p > 1 {
+				v.Set("page", strconv.Itoa(p))
+			}
+			return sv.SearchURL + "?" + v.Encode()
+		}
+		if page > 1 {
+			sv.Paging.PrevURL = link(page - 1)
+		}
+		if page < pages {
+			sv.Paging.NextURL = link(page + 1)
+		}
+		if q != "" {
+			sv.Heading = "Search results"
+			if cat != nil {
+				sv.Heading = "Search results in " + cat.Name
+			}
+			sv.Intro = ""
+		}
+	} else {
+		sv.Paging = pager(firstURL, page, pages)
+	}
+
+	v, err := s.baseView(ctx, st, base, "shop")
+	if err != nil {
+		return nil, err
+	}
+	set := st.Store.Settings()
+	v.Shop = sv
+	v.Pager = sv.Paging
+	v.Page.Title = "Shop" + titleSep(set) + set.Title
+	v.Page.Description = "Shop " + set.Title
+	v.Page.Canonical = firstURL
+	switch {
+	case cat != nil:
+		v.Page.Title = cat.Name + titleSep(set) + set.Title
+		v.Page.Description = firstNonEmpty(cat.Description, "Shop "+cat.Name+" at "+set.Title)
+	case !dynamic && page == 1:
+		// A page called "shop" (from a WordPress import) keeps its own SEO text.
+		if e, err := st.Store.GetEntryBySlug(ctx, "shop"); err == nil && e.Status == "published" {
+			v.Page.Title = firstNonEmpty(e.SEO.Title, e.Title+titleSep(set)+set.Title)
+			v.Page.Description = firstNonEmpty(e.SEO.Description, v.Page.Description)
+			v.Page.Robots = e.SEO.Robots
+		} else if err != nil && !errors.Is(err, site.ErrNotFound) {
+			return nil, err
+		}
+	}
+	if dynamic {
+		v.Page.Robots = "noindex, follow"
+		if q != "" {
+			v.Page.Title = "Search: " + q + titleSep(set) + set.Title
+		}
+	} else if page > 1 {
+		v.Page.Title += titleSep(set) + "Page " + strconv.Itoa(page)
+		v.Page.Canonical = pageURL(firstURL, page)
+		v.Page.PrevURL, v.Page.NextURL = sv.Paging.PrevURL, sv.Paging.NextURL
+	} else {
+		v.Page.PrevURL, v.Page.NextURL = sv.Paging.PrevURL, sv.Paging.NextURL
+	}
+	if !st.Theme().HasPage("shop") {
+		return s.notFound(ctx, st, base, http.StatusNotFound)
+	}
+	res, err := s.render(st, "shop", v, http.StatusOK)
+	if res != nil && dynamic {
+		res.cacheable = false
+	}
+	return res, err
+}
+
+func productCards(items []shop.CatalogueItem, base string, money func(int64) string) []ProductCard {
+	var out []ProductCard
 	for _, it := range items {
 		c := ProductCard{Title: it.Title, URL: base + "/" + it.Slug + "/", Image: it.FeaturedImage, Excerpt: it.Excerpt,
 			Price: money(it.FromPrice()), SoldOut: !it.InStock()}
@@ -255,29 +453,36 @@ func (s *Server) shopIndex(ctx context.Context, st *tenant.Site, base string) (*
 		if it.ComparePrice > it.Price && len(it.Variants) == 0 {
 			c.OnSale, c.Compare = true, money(it.ComparePrice)
 		}
-		sv.Products = append(sv.Products, c)
+		out = append(out, c)
 	}
-	v, err := s.baseView(ctx, st, base, "shop")
+	return out
+}
+
+// serveShopQuery answers a shop search or sort. The page cache keys on the
+// path alone, so these pages are rendered each time and marked uncacheable.
+func (s *Server) serveShopQuery(w http.ResponseWriter, r *http.Request, st *tenant.Site, base string) {
+	res, err := s.shopListing(r.Context(), st, base, r.URL.Path, r.URL.Query())
+	if err == nil && res == nil {
+		res, err = s.notFound(r.Context(), st, base, http.StatusNotFound)
+	}
 	if err != nil {
-		return nil, err
+		s.log().Error("shop search failed", "site", st.Name, "err", err)
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
 	}
-	set := st.Store.Settings()
-	v.Shop = sv
-	v.Page.Title = "Shop" + titleSep(set) + set.Title
-	v.Page.Description = "Shop " + set.Title
-	v.Page.Canonical = base + "/shop/"
-	// A page called "shop" (from a WordPress import) keeps its own SEO text.
-	if e, err := st.Store.GetEntryBySlug(ctx, "shop"); err == nil && e.Status == "published" {
-		v.Page.Title = firstNonEmpty(e.SEO.Title, e.Title+titleSep(set)+set.Title)
-		v.Page.Description = firstNonEmpty(e.SEO.Description, v.Page.Description)
-		v.Page.Robots = e.SEO.Robots
-	} else if err != nil && !errors.Is(err, site.ErrNotFound) {
-		return nil, err
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	h.Set("X-Frame-Options", "SAMEORIGIN")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Robots-Tag", "noindex, follow")
+	h.Set("X-Cache", "BYPASS")
+	h.Set("Content-Type", res.contentType)
+	h.Set("Content-Length", strconv.Itoa(len(res.body)))
+	w.WriteHeader(res.status)
+	if r.Method != http.MethodHead {
+		w.Write(res.body)
 	}
-	if !st.Theme().HasPage("shop") {
-		return s.notFound(ctx, st, base, http.StatusNotFound)
-	}
-	return s.render(st, "shop", v, http.StatusOK)
 }
 
 // productView builds the shop part of an entry page when the entry is for sale.
@@ -296,6 +501,13 @@ func (s *Server) productView(ctx context.Context, st *tenant.Site, base string, 
 	money := moneyer(cfg.Currency)
 	pp := &ProductPage{ID: p.EntryID, Price: money(p.FromPrice()), InStock: p.InStock(), SKU: p.SKU, Gallery: p.Gallery,
 		HasVariants: len(p.Variants) > 0, AddAction: "/_shop/cart/add"}
+	cats, err := st.Shop.ProductCategories(ctx, p.EntryID)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, c := range cats {
+		pp.Categories = append(pp.Categories, CategoryLink{Name: c.Name, URL: base + "/shop/category/" + c.Slug + "/"})
+	}
 	if len(p.Variants) > 0 && p.FromPrice() != p.Price {
 		pp.Price = "From " + pp.Price
 	}
@@ -331,6 +543,9 @@ func (s *Server) productView(ctx context.Context, st *tenant.Site, base string, 
 	}
 	if p.SKU != "" {
 		ld["sku"] = p.SKU
+	}
+	if len(cats) > 0 {
+		ld["category"] = cats[0].Name
 	}
 	return &ShopView{Currency: cfg.Currency, Product: pp}, ld, nil
 }

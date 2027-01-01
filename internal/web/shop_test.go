@@ -367,3 +367,217 @@ func TestShopOffLeavesPagesAlone(t *testing.T) {
 		t.Errorf("/shop/ lost the imported description or the product list")
 	}
 }
+
+func TestShopCatalogueEveryTheme(t *testing.T) {
+	for _, themeName := range allThemes {
+		t.Run(themeName, func(t *testing.T) { runShopCatalogue(t, themeName) })
+	}
+}
+
+func runShopCatalogue(t *testing.T, themeName string) {
+	f := newShopSite(t, themeName)
+	ctx := context.Background()
+	sh := f.st.Shop
+	kit, _ := sh.SaveCategory(ctx, shop.Category{Name: "Kit", Description: "Everything to wear."})
+	if _, err := sh.SaveCategory(ctx, shop.Category{Name: "Shirts", ParentID: kit}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sh.SaveCategory(ctx, shop.Category{Name: "Accessories"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sh.SetProductCategories(ctx, f.shirt, []string{"Shirts"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sh.SetProductCategories(ctx, f.cap, []string{"Accessories"}); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) (*http.Response, string) {
+		t.Helper()
+		res, b := f.do("GET", path, nil, nil, "")
+		if strings.Contains(b, "<no value>") || strings.Contains(b, "ZgotmplZ") {
+			t.Errorf("%s: template left a gap", path)
+		}
+		return res, b
+	}
+	order := func(b string, first, second string) bool {
+		i, j := strings.Index(b, first), strings.Index(b, second)
+		return i >= 0 && j >= 0 && i < j
+	}
+
+	// The shop front has the menu, with counts that include subcategories.
+	res, b := get("/shop/")
+	for _, want := range []string{`aria-label="Categories"`, `/shop/category/shirts/"`, `/shop/category/accessories/"`, `/shop/category/kit/"`, "Kit <span", `name="q"`, `name="sort"`, "All products"} {
+		if res.StatusCode != 200 || !strings.Contains(b, want) {
+			t.Errorf("/shop/ lacks %q (%d)", want, res.StatusCode)
+		}
+	}
+	if strings.Contains(b, "noindex") {
+		t.Error("the shop front must be indexable")
+	}
+
+	// A category page lists its products, and those of its subcategories.
+	res, b = get("/shop/category/shirts/")
+	if res.StatusCode != 200 || !strings.Contains(b, "<h1>Shirts</h1>") || !strings.Contains(b, "Away Shirt") || strings.Contains(b, "Club Cap") || strings.Contains(b, "noindex") {
+		t.Fatalf("category page: %d %.800s", res.StatusCode, b)
+	}
+	if !strings.Contains(b, `rel="canonical" href="https://demo.test/shop/category/shirts/"`) || !strings.Contains(b, "<title>Shirts") {
+		t.Errorf("category canonical or title: %.600s", b)
+	}
+	if _, b = get("/shop/category/kit/"); !strings.Contains(b, "Away Shirt") || !strings.Contains(b, "Everything to wear.") {
+		t.Errorf("parent category lacks its child's product or description")
+	}
+	if res, _ = get("/shop/page/1/"); res.StatusCode != 301 && res.StatusCode != 404 {
+		t.Errorf("/shop/page/1/ = %d", res.StatusCode)
+	}
+	for _, p := range []string{"/shop/category/nope/", "/shop/category/Bad_Slug/", "/shop/page/2/", "/shop/category/shirts/page/2/", "/shop/nothing/"} {
+		if res, _ = get(p); res.StatusCode != 404 {
+			t.Errorf("%s = %d, want 404", p, res.StatusCode)
+		}
+	}
+
+	// A product page links to its categories and names the primary one for Google.
+	if _, b = get("/away-shirt/"); !strings.Contains(b, `/shop/category/shirts/"`) || !strings.Contains(b, `"category":"Shirts"`) {
+		t.Errorf("product page lacks its category")
+	}
+
+	// Search: never cached, never indexed, and it does not poison the cached page.
+	res, b = get("/shop/?q=cap")
+	if res.StatusCode != 200 || res.Header.Get("Cache-Control") != "no-store" || res.Header.Get("X-Cache") != "BYPASS" || !strings.Contains(res.Header.Get("X-Robots-Tag"), "noindex") ||
+		!strings.Contains(b, "Club Cap") || strings.Contains(b, "Away Shirt") || !strings.Contains(b, "1 result for") || !strings.Contains(b, `content="noindex, follow"`) {
+		t.Fatalf("search: %d cc=%q x=%q\n%.1200s", res.StatusCode, res.Header.Get("Cache-Control"), res.Header.Get("X-Cache"), b)
+	}
+	if !strings.Contains(b, `rel="canonical" href="https://demo.test/shop/"`) {
+		t.Error("a search page must point its canonical at the plain shop page")
+	}
+	if _, b = get("/shop/"); !strings.Contains(b, "Away Shirt") || !strings.Contains(b, "Club Cap") {
+		t.Error("the cached shop page was replaced by a search result")
+	}
+	if _, b = get("/shop/?q=zzz"); !strings.Contains(b, "No products matched your search") {
+		t.Error("an empty search did not say so")
+	}
+	if _, b = get("/shop/category/shirts/?q=cap"); !strings.Contains(b, "No products matched") {
+		t.Error("search inside a category found a product outside it")
+	}
+	if _, b = get("/shop/?q=" + url.QueryEscape(`<script>alert(1)</script>`)); strings.Contains(b, "<script>alert(1)") {
+		t.Error("the search text was not escaped")
+	}
+	if _, b = get("/shop/?q=" + url.QueryEscape(`"><b>x`)); strings.Contains(b, `"><b>x`) {
+		t.Error("the search text broke out of its attribute")
+	}
+
+	// Sorting by price, and an unknown sort is ignored (and stays the cached page).
+	_, b = get("/shop/?sort=price-asc")
+	if !order(b, "Club Cap", "Away Shirt") || !strings.Contains(b, `<option value="price-asc" selected`) {
+		t.Error("price ascending order")
+	}
+	if _, b = get("/shop/?sort=price-desc"); !order(b, "Away Shirt", "Club Cap") {
+		t.Error("price descending order")
+	}
+	if res, b = get("/shop/?sort=bogus"); res.StatusCode != 200 || res.Header.Get("X-Cache") == "BYPASS" || strings.Contains(b, "noindex") {
+		t.Errorf("unknown sort: %d x=%q", res.StatusCode, res.Header.Get("X-Cache"))
+	}
+	// Tracking parameters leave the cached page alone.
+	if res, _ = get("/shop/?utm_source=x"); res.StatusCode != 200 || res.Header.Get("X-Cache") == "BYPASS" {
+		t.Errorf("utm: %d x=%q", res.StatusCode, res.Header.Get("X-Cache"))
+	}
+
+	// Editing a category shows at once, even on cached pages.
+	shirts, _ := sh.CategoryBySlug(ctx, "shirts")
+	if _, err := sh.SaveCategory(ctx, shop.Category{ID: shirts.ID, Name: "Tops", Slug: "shirts", ParentID: kit}); err != nil {
+		t.Fatal(err)
+	}
+	if _, b = get("/shop/category/shirts/"); !strings.Contains(b, "<h1>Tops</h1>") {
+		t.Error("a renamed category still shows its old name")
+	}
+
+	// Sitemap lists the shop and the categories that have products, not empty ones.
+	sh.SaveCategory(ctx, shop.Category{Name: "Empty"})
+	res, b = get("/sitemap.xml")
+	if !strings.Contains(b, "/shop/category/shirts/") || !strings.Contains(b, "/shop/</loc>") || strings.Contains(b, "/shop/category/empty/") || strings.Count(b, "/shop/</loc>") != 1 {
+		t.Errorf("sitemap: %d %.1500s", res.StatusCode, b)
+	}
+	if _, b = get("/shop/"); strings.Contains(b, "/shop/category/empty/") {
+		t.Error("an empty category is in the menu")
+	}
+}
+
+func TestShopPaging(t *testing.T) {
+	f := newShopSite(t, "article")
+	ctx := context.Background()
+	for i := 1; i <= 28; i++ {
+		slug := "item-" + strconv.Itoa(100+i)
+		e, err := f.st.Store.CreateEntry(ctx, site.NewEntry{Type: "page", Slug: slug, Title: "Item " + strconv.Itoa(100+i), Status: "published",
+			Doc: content.NewDoc(content.Para("x"))}, "test", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.st.Shop.SetProduct(ctx, shop.Product{EntryID: e.ID, Price: int64(1000 + i), Available: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 30 products, 24 to a page.
+	res, b := f.do("GET", "/shop/", nil, nil, "")
+	if res.StatusCode != 200 || !strings.Contains(b, "Page 1 of 2") || !strings.Contains(b, `rel="next"`) || !strings.Contains(b, `/shop/page/2/"`) || strings.Contains(b, `rel="prev"`) {
+		t.Fatalf("page 1: %d %.600s", res.StatusCode, b)
+	}
+	if strings.Count(b, `<li class="shop-card`) != 24 {
+		t.Errorf("page 1 shows %d products", strings.Count(b, `<li class="shop-card`))
+	}
+	res, b = f.do("GET", "/shop/page/2/", nil, nil, "")
+	if res.StatusCode != 200 || !strings.Contains(b, "Page 2 of 2") || !strings.Contains(b, `rel="prev"`) || !strings.Contains(b, "Page 2</title>") ||
+		!strings.Contains(b, `rel="canonical" href="https://demo.test/shop/page/2/"`) || strings.Count(b, `<li class="shop-card`) != 6 {
+		t.Fatalf("page 2: %d %.800s", res.StatusCode, b)
+	}
+	if res, _ = f.do("GET", "/shop/page/3/", nil, nil, ""); res.StatusCode != 404 {
+		t.Errorf("page 3 = %d", res.StatusCode)
+	}
+	// Search pages keep the query in their paging links.
+	res, b = f.do("GET", "/shop/?q=item", nil, nil, "")
+	if !strings.Contains(b, "28 results for") || !strings.Contains(b, `href="/shop/?page=2&amp;q=item"`) {
+		t.Errorf("search paging: %d %.1500s", res.StatusCode, b)
+	}
+	if res, b = f.do("GET", "/shop/?q=item&page=2", nil, nil, ""); res.StatusCode != 200 || strings.Count(b, `<li class="shop-card`) != 4 || !strings.Contains(b, `rel="prev"`) {
+		t.Errorf("search page 2: %d", res.StatusCode)
+	}
+	if res, _ = f.do("GET", "/shop/?q=item&page=9", nil, nil, ""); res.StatusCode != 404 {
+		t.Errorf("search page 9 = %d", res.StatusCode)
+	}
+	// A very long query is cut, and nothing breaks.
+	if res, _ = f.do("GET", "/shop/?q="+strings.Repeat("x", 5000), nil, nil, ""); res.StatusCode != 200 {
+		t.Errorf("long query = %d", res.StatusCode)
+	}
+}
+
+func TestCheckoutLimitOverHTTP(t *testing.T) {
+	f := newShopSite(t, "article")
+	ctx := context.Background()
+	cfg, _ := f.st.Shop.Config(ctx)
+	cfg.Limits = shop.Limits{OrdersPerHour: 2}
+	if err := f.st.Shop.SaveConfig(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	const own = "http://demo.test"
+	p, _ := f.st.Shop.GetProduct(ctx, f.shirt)
+	shirtID, variant := strconv.FormatInt(f.shirt, 10), strconv.FormatInt(p.Variants[1].ID, 10)
+	place := func() (*http.Response, string) {
+		res, _ := f.do("POST", "/_shop/cart/add", url.Values{"product": {shirtID}, "variant": {variant}, "qty": {"1"}}, nil, own)
+		cookies := cartCookieFrom(res)
+		if cookies == nil {
+			t.Fatalf("no cart: %d", res.StatusCode)
+		}
+		return f.do("POST", "/checkout/", url.Values{"action": {"place"}, "email": {"buyer@example.com"}, "name": {"Buyer"}, "line1": {"1 Moi Avenue"},
+			"city": {"Nairobi"}, "country": {"KE"}, "provider": {"bank"}}, cookies, own)
+	}
+	for i := 0; i < 2; i++ {
+		if res, _ := place(); res.StatusCode != 303 {
+			t.Fatalf("order %d: %d", i+1, res.StatusCode)
+		}
+	}
+	res, b := place()
+	if res.StatusCode != 429 || res.Header.Get("Retry-After") == "" || !strings.Contains(b, "Too many orders") {
+		t.Fatalf("third order: %d retry=%q %.400s", res.StatusCode, res.Header.Get("Retry-After"), b)
+	}
+	if orders, _, _ := f.st.Shop.ListOrders(ctx, shop.ListQuery{}); len(orders) != 2 {
+		t.Errorf("a refused checkout left %d orders", len(orders))
+	}
+}

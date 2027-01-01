@@ -42,6 +42,7 @@
     {{- if .Can "settings"}}{{if .Site.Store.Settings.ShopEnabled}}
     <a href="{{.Base}}/shop/orders" {{if eq .Nav "orders"}}aria-current="page"{{end}}>Orders</a>
     <a href="{{.Base}}/shop/products" {{if eq .Nav "products"}}aria-current="page"{{end}}>Products</a>
+    <a href="{{.Base}}/shop/categories" {{if eq .Nav "categories"}}aria-current="page"{{end}}>Categories</a>
     {{end}}{{end}}
     {{- if .Can "moderate"}}<a href="{{.Base}}/comments" {{if eq .Nav "comments"}}aria-current="page"{{end}}>Comments</a>{{end}}
     {{- if .Can "read"}}<a href="{{.Base}}/terms" {{if eq .Nav "terms"}}aria-current="page"{{end}}>Categories &amp; tags</a>{{end}}

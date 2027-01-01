@@ -15,10 +15,11 @@ type WooShop struct {
 
 // WooTerm is a product category.
 type WooTerm struct {
-	ID   int64  `json:"id"`
-	Slug string `json:"slug"`
-	Name string `json:"name"`
-	Link string `json:"link"`
+	ID     int64  `json:"id"`
+	Parent int64  `json:"parent"`
+	Slug   string `json:"slug"`
+	Name   string `json:"name"`
+	Link   string `json:"link"`
 }
 
 // WooProduct is the commerce data of a product post (the post itself is in

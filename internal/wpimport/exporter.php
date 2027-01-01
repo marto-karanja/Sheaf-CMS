@@ -175,7 +175,7 @@ if ($woo) {
   if (!is_wp_error($pcats)) {
     foreach ($pcats as $t) {
       $link = get_term_link($t);
-      $out['product_terms'][] = ['id' => (int) $t->term_id, 'slug' => $t->slug, 'name' => $t->name, 'link' => is_wp_error($link) ? '' : $link];
+      $out['product_terms'][] = ['id' => (int) $t->term_id, 'parent' => (int) $t->parent, 'slug' => $t->slug, 'name' => $t->name, 'link' => is_wp_error($link) ? '' : $link];
     }
   }
 }

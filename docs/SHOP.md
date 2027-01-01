@@ -43,7 +43,7 @@ Amounts are whole numbers in the currency's smallest unit (150000 = KES 1,500.00
 
 Under **Shop settings** (always in the sidebar for site admins and owners) you open the shop,
 set the currency, tax and flat shipping rates, and add payment methods. Once the shop is open,
-**Orders** and **Products** appear too. All shop screens need the *settings* permission,
+**Orders**, **Products** and **Categories** appear too. All shop screens need the *settings* permission,
 because orders hold customer addresses and products hold supplier costs.
 
 - **Orders**: filter by status or search by order number or email. An order shows its items
@@ -54,8 +54,33 @@ because orders hold customer addresses and products hold supplier costs.
 - **Products**: a product is an ordinary page. Write the page under Entries, then enter its
   address under *Make a page a product* to add price, stock, pictures, options and supplier
   details. Prices are typed in major units ("19.99") in the shop currency.
+  The product screen also has a *Categories* field: type names separated by commas (the first is the main
+  one); a name that does not exist yet creates a category.
+- **Categories**: add, rename, nest (up to three levels deep) and delete categories, and give each a
+  description for its page. Deleting a category keeps its products and moves its subcategories up one level.
 - **Payment methods** are saved from the settings screen. Secrets are never shown again;
   leave a secret blank to keep the saved one. Methods with secrets need `SHEAF_SECRET_KEY`.
+
+## Categories, search and sorting
+
+- **Categories** group products. They are separate from the blog's categories: a product category lives at
+  `/shop/category/name/`, never under `/category/`. A category can sit inside another, three levels deep
+  at most. A category page lists the products of its subcategories too.
+- **The shop page** (`/shop/`) shows a category menu (only categories that have a published product, each
+  with its count), a search box and a sort menu, and lists 24 products per page. Further pages are at
+  `/shop/page/2/` and `/shop/category/name/page/2/`. Each category page has its own title, description
+  and canonical address, and is in the sitemap, together with `/shop/`.
+- **Search** looks for every word you type in a product's title, summary, SKU, option names and option SKUs
+  and category names, in any letter case. Titles that contain the whole phrase come first. **Sorting** is by
+  newest (the default), lowest or highest price (the lowest price a customer can pay), or name.
+- **Search and sort pages are not cached and not indexed**: they carry `noindex, follow`, point their canonical
+  address at the plain page and are sent with `Cache-Control: no-store`. The page cache keys on the address
+  alone, so these pages are built fresh each time; an extra tracking parameter such as `utm_source` or an
+  unknown `sort` leaves the normal cached page alone. Search text is cut at 100 characters and at most
+  six words are used.
+- A product page lists its categories as links, and names the main one in its `Product` structured data.
+- **Command line:** `sheaf shop category list|set|delete SITE`, and `--category NAME` (repeatable) on
+  `sheaf shop product set`.
 
 ## Order emails
 
@@ -158,12 +183,17 @@ products over together with the rest of the site.
 - **Stock:** counted only where WooCommerce counted it, and not when backorders are allowed. Stock
   that WooCommerce shared across all variations is copied to each one, so check it.
 - **Pages:** the shop, cart and checkout pages are replaced by the built-in ones at the same
-  addresses. The account page redirects home. Product category pages redirect to `/shop/`.
+  addresses. The account page redirects home. Product category pages redirect to the matching shop category (see below).
 - **Left as pages only:** external/affiliate and grouped products, and products with no price. The
   report lists them. Virtual and downloadable products are imported with a note, since the shop ships
   physical goods.
-- **Not imported:** orders, customers, coupons, reviews, product categories and tags as such (their names
-  are kept on the page's fields), supplier costs and links, and variation pictures.
+- **Categories:** product categories become shop categories, with their nesting (deeper than three levels
+  is flattened to top level, and the report says so). Each product is put in its categories. WooCommerce's
+  default "Uncategorized" is skipped. An old `/product-category/name/` address redirects to the new category
+  page, or to `/shop/` when nothing is in it. A category that already exists here (same address) is left
+  as you edited it.
+- **Not imported:** orders, customers, coupons, reviews, product tags as such (their names are kept on the
+  page's fields), supplier costs and links, and variation pictures.
 - **Re-running:** a product whose WooCommerce data did not change is left alone, so prices and stock you
   change in sheaf afterwards survive another import. Changed ones are updated.
 
@@ -178,14 +208,17 @@ control it, and none is given by default; grant them when you create a token.
 
 | Scope | Tools | What it allows |
 |---|---|---|
-| `shop:read` | `get_shop`, `list_products`, `get_product` | Read settings, products, stock and the private supplier links and costs |
-| `shop:write` | `set_product`, `set_stock` | Make a page a product, change prices, variants and stock |
+| `shop:read` | `get_shop`, `list_products`, `get_product`, `list_product_categories` | Read settings, products, categories, stock and the private supplier links and costs |
+| `shop:write` | `set_product`, `set_stock`, `set_product_category` | Make a page a product, change prices, variants, stock and categories |
 | `orders:read` | `list_orders`, `get_order` | Read orders, which hold customers' names, emails and addresses |
 | `orders:write` | `update_order` | Mark an order ordered, shipped, delivered or cancelled |
 
 - A product is a page: an agent creates the page with `create_draft`, then `set_product` adds the price.
   Prices are strings in major units ("19.99"). Only the fields you send change; variants, when sent,
   replace the list and are matched by name.
+- `set_product` takes `categories` (names or slugs, replacing the list; unknown names create categories), and
+  `list_products` takes `category` (a slug). `set_product_category` creates or changes a category by its slug.
+  Agents cannot delete categories.
 - `set_stock` sets an amount or adds or removes some in one step, so it is safe while customers are
   buying.
 - `list_orders` with `status: paid` is the supplier to-do list: each line carries the supplier link
@@ -200,4 +233,5 @@ control it, and none is given by default; grant them when you create a token.
 
 ## Not included yet
 
-Discount codes, customer accounts, multiple currencies, product categories and search.
+Discount codes, customer accounts, multiple currencies, product tags, category pictures, and a search across
+the whole site (the search here covers the shop only).

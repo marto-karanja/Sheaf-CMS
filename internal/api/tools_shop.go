@@ -30,8 +30,8 @@ func shopToolList() []*Tool {
 			Description: "The shop's settings: currency, tax, shipping rates, payment methods (no secrets), whether it is open, and counts of products and orders by status.",
 			Input:       obj(nil, map[string]any{}), Run: getShop},
 		{Name: "list_products", Scope: auth.ScopeShopRead, NeedsSite: true,
-			Description: "Products with price, stock and supplier details (private). query matches the title or address.",
-			Input: obj(nil, map[string]any{"query": str("Part of the title or slug"), "limit": intg("Max results (default 50, max 100)"),
+			Description: "Products with price, stock, categories and supplier details (private). query matches the title or address; category (a slug) limits to one category and its subcategories.",
+			Input: obj(nil, map[string]any{"query": str("Part of the title or slug"), "category": str("Category slug"), "limit": intg("Max results (default 50, max 100)"),
 				"offset": intg("Skip this many")}),
 			Run: listProducts},
 		{Name: "get_product", Scope: auth.ScopeShopRead, NeedsSite: true,
@@ -46,9 +46,19 @@ func shopToolList() []*Tool {
 				"sku": str("SKU"), "available": boolean("Can be bought"), "track_stock": boolean("Count stock"),
 				"stock": intg("Units in stock (with track_stock)"), "supplier_url": str("Supplier link (private)"),
 				"supplier_cost": str("Supplier price, major units (private)"), "gallery": strList("Extra picture paths or https links (replaces the list)"),
-				"variants": map[string]any{"type": "array", "items": variantSchema, "description": "Replaces all variants"},
+				"variants":   map[string]any{"type": "array", "items": variantSchema, "description": "Replaces all variants"},
+				"categories": strList("Category names or slugs (replaces the list; the first is the main one; an unknown name creates a category)"),
 			})),
 			Run: setProduct},
+		{Name: "list_product_categories", Scope: auth.ScopeShopRead, NeedsSite: true,
+			Description: "The shop's product categories: slug, name, description, parent, and how many published products each holds (subcategories included).",
+			Input:       obj(nil, map[string]any{}), Run: listProductCategories},
+		{Name: "set_product_category", Scope: auth.ScopeShopWrite, Write: true, NeedsSite: true,
+			Description: "Create a product category, or change one by its slug. A new one needs a name. parent is another category's slug (empty makes it top-level); categories nest three levels deep. " +
+				"Put products in categories with set_product. Deleting a category is done by a person.",
+			Input: obj(nil, map[string]any{"slug": str("Slug of the category to change, or the slug to give a new one"), "name": str("Name"),
+				"description": str("Short text shown on the category page"), "parent": str("Parent category slug; empty for top level")}),
+			Run: setProductCategory},
 		{Name: "set_stock", Scope: auth.ScopeShopWrite, Write: true, NeedsSite: true,
 			Description: "Set stock to an amount (starts counting it), or add or remove some with delta. Safe while customers are buying. Name the variant for products with variants.",
 			Input: obj(nil, with(entryRefProps, map[string]any{"variant": str("Variant name"), "stock": intg("Set to this amount"),
@@ -98,6 +108,9 @@ func productJSON(c *call, e *site.Entry, p *shop.Product, cur string) map[string
 	}
 	if p.ComparePrice > 0 {
 		m["compare_price"] = dec(p.ComparePrice, cur)
+	}
+	if cats, err := c.st.Shop.ProductCategories(c.ctx, p.EntryID); err == nil && len(cats) > 0 {
+		m["categories"] = categoryRefs(cats)
 	}
 	if len(p.Gallery) > 0 {
 		m["gallery"] = p.Gallery
@@ -160,6 +173,7 @@ func listProducts(c *call, args json.RawMessage) (map[string]any, error) {
 	var a struct {
 		siteArg
 		Query         string
+		Category      string
 		Limit, Offset int
 	}
 	if err := decode(args, &a); err != nil {
@@ -172,7 +186,17 @@ func listProducts(c *call, args json.RawMessage) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	all, _, err := c.st.Shop.ListAllProducts(c.ctx, 500, 0)
+	pq := shop.ProductQuery{AnyStatus: true, Limit: 500}
+	if slug := strings.TrimSpace(a.Category); slug != "" {
+		cat, err := c.st.Shop.CategoryBySlug(c.ctx, slug)
+		if errors.Is(err, shop.ErrNotFound) {
+			return nil, badArgs("no product category has the slug %q (list_product_categories shows them)", slug)
+		} else if err != nil {
+			return nil, err
+		}
+		pq.Category = cat.ID
+	}
+	all, _, err := c.st.Shop.FindProducts(c.ctx, pq)
 	if err != nil {
 		return nil, err
 	}
@@ -191,6 +215,9 @@ func listProducts(c *call, args json.RawMessage) (map[string]any, error) {
 		m := map[string]any{"entry_id": it.EntryID, "title": it.Title, "slug": it.Slug, "page_status": it.Status, "price": dec(it.FromPrice(), cur),
 			"available": it.Available, "in_stock": it.InStock(), "sku": it.SKU, "track_stock": it.TrackStock, "stock": it.Stock,
 			"supplier_url": it.SupplierURL, "supplier_cost": dec(it.SupplierCost, cur), "variants": len(it.Variants)}
+		if cats, err := c.st.Shop.ProductCategories(c.ctx, it.EntryID); err == nil && len(cats) > 0 {
+			m["categories"] = categoryRefs(cats)
+		}
 		out = append(out, m)
 	}
 	return map[string]any{"currency": cfg.Currency, "products": out, "total": total}, nil
@@ -267,6 +294,7 @@ func setProduct(c *call, args json.RawMessage) (map[string]any, error) {
 		SupplierCost *string      `json:"supplier_cost"`
 		Gallery      *[]string    `json:"gallery"`
 		Variants     *[]variantIn `json:"variants"`
+		Categories   *[]string    `json:"categories"`
 	}
 	if err := decode(args, &a); err != nil {
 		return nil, err
@@ -367,6 +395,11 @@ func setProduct(c *call, args json.RawMessage) (map[string]any, error) {
 	}
 	if err := c.st.Shop.SetProduct(c.ctx, *p); err != nil {
 		return nil, err
+	}
+	if a.Categories != nil {
+		if err := c.st.Shop.SetProductCategories(c.ctx, e.ID, *a.Categories); err != nil {
+			return nil, err
+		}
 	}
 	saved, err := c.st.Shop.GetProduct(c.ctx, e.ID)
 	if err != nil {
@@ -555,4 +588,104 @@ func updateOrder(c *call, args json.RawMessage) (map[string]any, error) {
 		m["email"] = emailed + " (queued; check list_orders or the admin if mail is not set up)"
 	}
 	return m, nil
+}
+
+func categoryRefs(cats []shop.Category) []map[string]any {
+	var out []map[string]any
+	for _, c := range cats {
+		out = append(out, map[string]any{"slug": c.Slug, "name": c.Name})
+	}
+	return out
+}
+
+func listProductCategories(c *call, args json.RawMessage) (map[string]any, error) {
+	var a siteArg
+	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	cats, err := c.st.Shop.Categories(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	slugOf := map[int64]string{}
+	for _, cat := range cats {
+		slugOf[cat.ID] = cat.Slug
+	}
+	var out []map[string]any
+	for _, n := range shop.CategoryTree(cats) {
+		m := map[string]any{"slug": n.Slug, "name": n.Name, "products": n.Count, "depth": n.Depth, "url": c.base() + "/shop/category/" + n.Slug + "/"}
+		if n.Description != "" {
+			m["description"] = n.Description
+		}
+		if n.ParentID != 0 {
+			m["parent"] = slugOf[n.ParentID]
+		}
+		out = append(out, m)
+	}
+	return map[string]any{"categories": out}, nil
+}
+
+func setProductCategory(c *call, args json.RawMessage) (map[string]any, error) {
+	var a struct {
+		siteArg
+		Slug        string  `json:"slug"`
+		Name        *string `json:"name"`
+		Description *string `json:"description"`
+		Parent      *string `json:"parent"`
+	}
+	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	a.Slug = strings.TrimSpace(a.Slug)
+	cats, err := c.st.Shop.Categories(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	find := func(slug string) *shop.Category {
+		for i := range cats {
+			if cats[i].Slug == slug {
+				return &cats[i]
+			}
+		}
+		return nil
+	}
+	cat, created := shop.Category{}, true
+	if existing := find(a.Slug); a.Slug != "" && existing != nil {
+		cat, created = *existing, false
+	} else {
+		if a.Name == nil || strings.TrimSpace(*a.Name) == "" {
+			return nil, badArgs("a new category needs a name")
+		}
+		cat.Slug = a.Slug
+	}
+	if a.Name != nil {
+		cat.Name = *a.Name
+	}
+	if a.Description != nil {
+		cat.Description = *a.Description
+	}
+	if a.Parent != nil {
+		cat.ParentID = 0
+		if p := strings.TrimSpace(*a.Parent); p != "" {
+			parent := find(p)
+			if parent == nil {
+				return nil, badArgs("no product category has the slug %q to use as parent", p)
+			}
+			cat.ParentID = parent.ID
+		}
+	}
+	id, err := c.st.Shop.SaveCategory(c.ctx, cat)
+	if err != nil {
+		return nil, err
+	}
+	all, err := c.st.Shop.Categories(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range all {
+		if x.ID == id {
+			return map[string]any{"created": created, "slug": x.Slug, "name": x.Name, "url": c.base() + "/shop/category/" + x.Slug + "/"}, nil
+		}
+	}
+	return map[string]any{"created": created}, nil
 }

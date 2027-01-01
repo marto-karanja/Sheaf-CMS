@@ -155,7 +155,18 @@ func (a *Admin) shopProduct(q *req) error {
 		}
 		p = &shop.Product{EntryID: e.ID, Available: true}
 	}
+	var cats []shop.Category
+	if exists {
+		if cats, err = q.site.Shop.ProductCategories(q.ctx, e.ID); err != nil {
+			return shopErr(err)
+		}
+	}
+	allCats, err := q.site.Shop.Categories(q.ctx)
+	if err != nil {
+		return shopErr(err)
+	}
 	return a.render(q, "shop_product", "Product: "+e.Title, "products", map[string]any{
+		"Cats": cats, "AllCats": allCats,
 		"E": e, "P": p, "Exists": exists, "Currency": cfg.Currency, "Blank": make([]struct{}, 3),
 	})
 }
@@ -224,6 +235,17 @@ func (a *Admin) shopProductSave(q *req) error {
 	}
 	if err := q.site.Shop.SetProduct(q.ctx, p); err != nil {
 		return shopErr(err)
+	}
+	if q.r.Form.Has("categories") {
+		var refs []string
+		for _, c := range strings.Split(f("categories"), ",") {
+			if c = strings.TrimSpace(c); c != "" {
+				refs = append(refs, c)
+			}
+		}
+		if err := q.site.Shop.SetProductCategories(q.ctx, e.ID, refs); err != nil {
+			return shopErr(err)
+		}
 	}
 	return q.back(q.base()+"/shop/products/"+strconv.FormatInt(e.ID, 10), "Product saved")
 }
@@ -396,4 +418,46 @@ func (a *Admin) shopTestMail(q *req) error {
 		return q.back(q.base()+"/shop/settings#mail", "The test email failed: "+err.Error())
 	}
 	return q.back(q.base()+"/shop/settings#mail", "Test email sent to "+q.user.Email)
+}
+
+// ---------- product categories ----------
+
+func (a *Admin) shopCategories(q *req) error {
+	cats, err := q.site.Shop.Categories(q.ctx)
+	if err != nil {
+		return shopErr(err)
+	}
+	return a.render(q, "shop_categories", "Product categories", "categories", map[string]any{
+		"Tree": shop.CategoryTree(cats), "All": cats, "Enabled": q.site.Store.Settings().ShopEnabled,
+	})
+}
+
+func categoryForm(q *req) shop.Category {
+	f := q.r.FormValue
+	c := shop.Category{Name: f("name"), Slug: f("slug"), Description: f("description")}
+	c.ParentID, _ = strconv.ParseInt(f("parent"), 10, 64)
+	return c
+}
+
+func (a *Admin) shopCategoryNew(q *req) error {
+	if _, err := q.site.Shop.SaveCategory(q.ctx, categoryForm(q)); err != nil {
+		return shopErr(err)
+	}
+	return q.back(q.base()+"/shop/categories", "Category added")
+}
+
+func (a *Admin) shopCategorySave(q *req) error {
+	c := categoryForm(q)
+	c.ID = q.pathInt("cid")
+	if _, err := q.site.Shop.SaveCategory(q.ctx, c); err != nil {
+		return shopErr(err)
+	}
+	return q.back(q.base()+"/shop/categories", "Category saved")
+}
+
+func (a *Admin) shopCategoryDelete(q *req) error {
+	if err := q.site.Shop.DeleteCategory(q.ctx, q.pathInt("cid")); err != nil {
+		return shopErr(err)
+	}
+	return q.back(q.base()+"/shop/categories", "Category deleted. Its products stay in the shop.")
 }

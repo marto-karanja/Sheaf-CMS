@@ -136,6 +136,12 @@ func (s *Server) serveSite(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	base := s.baseURL(r, st)
+	if strings.HasPrefix(r.URL.Path, "/shop/") && st.Store.Settings().ShopEnabled {
+		if q := r.URL.Query(); strings.TrimSpace(q.Get("q")) != "" || (q.Get("sort") != "" && shop.ValidSort(q.Get("sort"))) {
+			s.serveShopQuery(w, r, st, base)
+			return
+		}
+	}
 	gen := st.Generation(ctx)
 	key := st.Name + "|" + base + "|" + r.URL.Path
 	if s.Cache != nil {
@@ -297,8 +303,10 @@ func (s *Server) route(ctx context.Context, st *tenant.Site, base, path string) 
 	}
 
 	set := st.Store.Settings()
-	if set.ShopEnabled && path == "/shop/" {
-		return s.shopIndex(ctx, st, base)
+	if set.ShopEnabled && strings.HasPrefix(path, "/shop/") {
+		if res, err := s.shopListing(ctx, st, base, path, nil); res != nil || err != nil {
+			return res, err
+		}
 	}
 	if path == "/" {
 		if set.FrontPage != "" {

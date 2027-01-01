@@ -115,6 +115,32 @@ sheaf shop mail SITE test ADDRESS    # send a test message
 sheaf shop mail SITE retry ID        # requeue a failed or expired email
 ```
 
+## Order limits and housekeeping
+
+An unpaid order holds its stock, so a few orders nobody pays for could empty a shelf. The public
+checkout therefore limits them. Each limit has a default and can be changed under **Shop settings →
+Order limits** (leave a box blank for the default, or set `limits` in `sheaf shop config`).
+
+| Limit | Default |
+|---|---|
+| Orders one visitor may place per hour | 10 |
+| Unpaid orders one email address may have | 3 |
+| Unpaid orders one visitor may have | 5 |
+| Unpaid orders in the whole shop | 300 |
+| Stock held for an order paid online (card, mobile money) | 120 minutes |
+| Stock held for an order paid by hand (bank transfer, cash) | 168 hours |
+
+A visitor is told in plain words what to do ("pay for your unpaid orders, or wait for them to expire")
+and the page answers 429 with a `Retry-After` header. The shop keeps a one-way hash of the visitor's
+address on the order, not the address. The limits are checked in the same step that creates the order,
+so two orders placed at the same moment cannot both slip under them. They do not apply to orders made in
+the admin, with the command line or by agents.
+
+The running server sweeps every shop every five minutes: it asks providers about payments whose notice
+never arrived (and marks them paid), then cancels unpaid orders whose hold is over and puts the stock
+back. `sheaf shop reconcile SITE --config` does the same by hand. If a provider's notice arrives after its
+order was cancelled, the money is flagged for refund on the order and nothing is lost.
+
 ## Importing from WooCommerce
 
 The WordPress exporter (`sheaf import exporter`) also reads WooCommerce, when it is active, through

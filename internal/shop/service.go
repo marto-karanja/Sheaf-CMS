@@ -381,13 +381,18 @@ func (s *Service) CreateOrder(ctx context.Context, in NewOrder) (*Order, error) 
 	now := s.now()
 	var id int64
 	err := s.write(ctx, func(tx *sql.Tx) error {
+		if in.limits != nil {
+			if err := checkLimits(ctx, tx, *in.limits, in.client, in.Email, now); err != nil {
+				return err
+			}
+		}
 		var number int64
 		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 1000) + 1 FROM shop_orders`).Scan(&number); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO shop_orders (number, token, status, currency, subtotal, shipping, tax, total, email, name, phone,
-			shipping_address, note, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			number, randomToken(), in.Currency, subtotal, in.Shipping, in.Tax, total, in.Email, in.Name, in.Phone, string(addr), in.Note,
+			shipping_address, note, client, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			number, randomToken(), in.Currency, subtotal, in.Shipping, in.Tax, total, in.Email, in.Name, in.Phone, string(addr), in.Note, in.client,
 			db.FormatTime(now), db.FormatTime(now))
 		if err != nil {
 			return err

@@ -230,3 +230,27 @@ func TestShopAdminEmails(t *testing.T) {
 		t.Error("settings page lacks the test button")
 	}
 }
+
+func TestShopAdminLimits(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	e.user("o@example.com", "Olive", true)
+	o := e.login("o@example.com")
+	b := "/admin/s/demo/shop/"
+	expect(t, o.post(b+"settings", url.Values{"currency": {"USD"}, "lim_orders_per_hour": {"4"}, "lim_open_per_email": {"2"},
+		"lim_open_per_visitor": {""}, "lim_open_total": {"50"}, "lim_hold_minutes": {"45"}, "lim_offline_hold_hours": {"72"}}), http.StatusSeeOther, "save limits")
+	cfg, _ := e.st.Shop.Config(ctx)
+	if l := cfg.Limits; l.OrdersPerHour != 4 || l.OpenPerEmail != 2 || l.OpenPerVisitor != 0 || l.OpenTotal != 50 || l.HoldMinutes != 45 || l.OfflineHoldHours != 72 {
+		t.Fatalf("limits = %+v", l)
+	}
+	if page := o.get(b + "settings").Body.String(); !strings.Contains(page, `name="lim_hold_minutes" type="number" min="0" value="45"`) || !strings.Contains(page, `placeholder="5"`) {
+		t.Error("settings page does not show the limits and the default")
+	}
+	// A form that does not carry the limit fields leaves them alone.
+	expect(t, o.post(b+"settings", url.Values{"currency": {"USD"}}), http.StatusSeeOther, "save without limit fields")
+	if cfg, _ = e.st.Shop.Config(ctx); cfg.Limits.OrdersPerHour != 4 {
+		t.Fatalf("limits lost: %+v", cfg.Limits)
+	}
+	expect(t, o.post(b+"settings", url.Values{"currency": {"USD"}, "lim_orders_per_hour": {"-1"}}), http.StatusBadRequest, "negative")
+	expect(t, o.post(b+"settings", url.Values{"currency": {"USD"}, "lim_orders_per_hour": {"2"}, "lim_hold_minutes": {"5"}}), http.StatusBadRequest, "hold too short")
+}

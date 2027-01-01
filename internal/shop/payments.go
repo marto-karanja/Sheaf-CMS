@@ -309,15 +309,22 @@ func (s *Service) ConfirmPayment(ctx context.Context, payID int64) error {
 
 // ReconcileResult counts what Reconcile did.
 type ReconcileResult struct {
-	Checked int `json:"checked"`
-	Expired int `json:"expired"`
-	Errors  int `json:"errors"`
+	Checked   int `json:"checked"`
+	Expired   int `json:"expired"`
+	Abandoned int `json:"abandoned"`
+	Errors    int `json:"errors"`
 }
 
 // Reconcile covers notifications that never arrived: it asks providers about
 // payments still open after a few minutes, and cancels orders nobody paid for
 // within expireAfter.
 func (s *Service) Reconcile(ctx context.Context, expireAfter time.Duration) (ReconcileResult, error) {
+	return s.reconcile(ctx, expireAfter, 0)
+}
+
+// reconcile is Reconcile plus a shorter hold for orders paid for online: those
+// with no payment instructions are cancelled after abandonAfter (0 = never).
+func (s *Service) reconcile(ctx context.Context, expireAfter, abandonAfter time.Duration) (ReconcileResult, error) {
 	var res ReconcileResult
 	cutoff := db.FormatTime(s.now().Add(-2 * time.Minute))
 	rows, err := s.db.R.QueryContext(ctx, `SELECT id FROM shop_payments WHERE state IN ('initiated','pending') AND provider_ref <> '' AND created_at < ?`, cutoff)
@@ -341,6 +348,17 @@ func (s *Service) Reconcile(ctx context.Context, expireAfter time.Duration) (Rec
 		case errors.Is(err, ErrNotSupported):
 		default:
 			res.Errors++
+		}
+	}
+	if abandonAfter > 0 {
+		ids, err := s.pendingIDs(ctx, abandonAfter, true)
+		if err != nil {
+			return res, err
+		}
+		for _, id := range ids {
+			if err := s.Cancel(ctx, id, "system", "payment was not completed in time"); err == nil {
+				res.Abandoned++
+			}
 		}
 	}
 	if expireAfter > 0 {

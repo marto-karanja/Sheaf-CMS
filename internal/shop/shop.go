@@ -163,6 +163,9 @@ type NewItem struct {
 
 // NewOrder is what is needed to create an order.
 type NewOrder struct {
+	// client and limits are set by PlaceOrder for the public checkout.
+	client   string
+	limits   *Limits
 	Currency string
 	Items    []NewItem
 	Shipping int64

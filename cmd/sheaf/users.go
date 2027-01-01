@@ -17,8 +17,11 @@ import (
 	"github.com/marto-karanja/sheaf-cms/internal/web"
 )
 
-// scheduler publishes scheduled entries and flushes 404 counters.
+// scheduler publishes scheduled entries, flushes 404 counters, sends shop emails
+// and, every five minutes, sweeps each shop (checks payments, cancels unpaid
+// orders whose hold is over).
 func scheduler(ctx context.Context, reg *tenant.Registry, _ *web.Server, log *slog.Logger) {
+	lastSweep := map[string]time.Time{}
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
 	for {
@@ -30,6 +33,14 @@ func scheduler(ctx context.Context, reg *tenant.Registry, _ *web.Server, log *sl
 			}
 			if err := s.Store.FlushNotFound(ctx); err != nil {
 				log.Warn("404 flush failed", "site", s.Name, "err", err)
+			}
+			if time.Since(lastSweep[s.Name]) >= 5*time.Minute {
+				lastSweep[s.Name] = time.Now()
+				if r, err := s.Shop.Sweep(ctx); err != nil {
+					log.Warn("shop sweep failed", "site", s.Name, "err", err)
+				} else if r.Expired+r.Abandoned+r.Checked > 0 {
+					log.Info("shop sweep", "site", s.Name, "payments_checked", r.Checked, "unpaid_cancelled", r.Expired, "abandoned_cancelled", r.Abandoned)
+				}
 			}
 			if sent, failed, err := s.Shop.FlushEmails(ctx, 50); err != nil {
 				log.Warn("shop email flush failed", "site", s.Name, "err", err)

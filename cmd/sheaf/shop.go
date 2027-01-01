@@ -37,8 +37,10 @@ const shopUsage = `Usage:
   sheaf shop order paid|ordered|deliver SITE NUMBER [--note TEXT]
   sheaf shop order ship SITE NUMBER --tracking REF
   sheaf shop order cancel|refund SITE NUMBER [--note TEXT]
-  sheaf shop reconcile SITE [--expire 168h]
-      Ask providers about open payments and cancel orders unpaid for too long.
+  sheaf shop reconcile SITE [--expire 168h | --config]
+      Ask providers about open payments and cancel orders unpaid for too long. --config uses the
+      shop's own hold times (online orders 2 hours, pay-by-hand orders 7 days). The server does this
+      by itself every 5 minutes.
   sheaf shop mail SITE [status|send|test ADDRESS|retry ID]
       Order emails: list recent ones, send what is due now, send a test message, or retry a failed one.
       Mail goes out through SHEAF_SMTP_HOST, SHEAF_SMTP_PORT, SHEAF_SMTP_USER, SHEAF_SMTP_PASS,
@@ -127,14 +129,21 @@ func cmdShop(ctx context.Context, reg *tenant.Registry, args []string) error {
 		}
 		fs := flag.NewFlagSet("shop reconcile", flag.ContinueOnError)
 		expire := fs.Duration("expire", 7*24*time.Hour, "cancel pending orders older than this (0 = never)")
+		useConfig := fs.Bool("config", false, "use the shop's hold times (what the scheduler does) instead of --expire")
 		if err := fs.Parse(args[2:]); err != nil {
 			return err
 		}
-		r, err := st.Shop.Reconcile(ctx, *expire)
-		if err != nil {
-			return err
+		var r shop.ReconcileResult
+		var err2 error
+		if *useConfig {
+			r, err2 = st.Shop.Sweep(ctx)
+		} else {
+			r, err2 = st.Shop.Reconcile(ctx, *expire)
 		}
-		fmt.Printf("checked %d open payments, %d errors, %d unpaid orders cancelled\n", r.Checked, r.Errors, r.Expired)
+		if err2 != nil {
+			return err2
+		}
+		fmt.Printf("checked %d open payments, %d errors, %d unpaid orders cancelled, %d abandoned online orders cancelled\n", r.Checked, r.Errors, r.Expired, r.Abandoned)
 		return nil
 	case "mail":
 		return cmdShopMail(ctx, reg, args[1:])

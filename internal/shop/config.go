@@ -27,6 +27,8 @@ type Config struct {
 	NotifyEmail string `json:"notify_email,omitempty"`
 	// ReplyTo is where customers' replies to order emails go.
 	ReplyTo string `json:"reply_to,omitempty"`
+	// Limits cap unpaid orders per visitor and set how long they hold stock.
+	Limits Limits `json:"limits"`
 }
 
 // Validate checks a configuration.
@@ -44,6 +46,9 @@ func (c *Config) Validate() error {
 	}
 	if c.ReplyTo != "" && !validEmail(c.ReplyTo) {
 		return invalid("the reply-to address is not an email address")
+	}
+	if err := c.Limits.validate(); err != nil {
+		return err
 	}
 	if len(c.Shipping) > 50 {
 		return invalid("too many shipping rates")

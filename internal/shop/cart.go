@@ -220,6 +220,8 @@ func (s *Service) priceLine(ctx context.Context, l CartLine) (CartItem, error) {
 
 // Checkout is what the customer fills in.
 type Checkout struct {
+	// Client identifies the visitor for the order limits (a hash, not an address).
+	Client  string
 	Email   string
 	Name    string
 	Phone   string
@@ -260,8 +262,10 @@ func (s *Service) PlaceOrder(ctx context.Context, lines []CartLine, in Checkout)
 	if !pc.Deliverable {
 		return nil, &ErrCart{[]string{"Sorry, we do not deliver to " + country + "."}}
 	}
+	lim := cfg.Limits.Effective()
 	order := NewOrder{Currency: cfg.Currency, Email: in.Email, Name: in.Name, Phone: in.Phone, Address: in.Address,
 		Note: in.Note, Shipping: pc.Shipping, Tax: pc.Tax}
+	order.client, order.limits = strings.TrimSpace(in.Client), &lim
 	for _, it := range pc.Items {
 		order.Items = append(order.Items, NewItem{SKU: it.SKU, Name: it.Name, EntryID: it.Line.Product, VariantID: it.Line.Variant,
 			Variant: it.VariantName, Qty: it.Line.Qty, UnitPrice: it.Unit, SupplierURL: it.SupplierURL, SupplierCost: it.SupplierCost})

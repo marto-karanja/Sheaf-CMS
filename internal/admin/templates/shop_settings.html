@@ -33,6 +33,18 @@
     <label class="field"><span>Send me an email for each paid order (optional)</span><input name="notify_email" type="email" value="{{.D.Cfg.NotifyEmail}}" placeholder="you@example.com"><small class="muted">It lists the items with your supplier links, so you can order them.</small></label>
     <label class="field"><span>Customer replies go to (optional)</span><input name="reply_to" type="email" value="{{.D.Cfg.ReplyTo}}" placeholder="support@example.com"></label>
   </section>
+  <section class="panel stack" id="limits">
+    <h2>Order limits</h2>
+    <p class="muted small">Unpaid orders hold stock, so a few unpaid orders can empty a shelf. These limits apply to the public checkout. Leave a box blank for the default.</p>
+    <div class="grid2">
+      <label class="field"><span>Orders per visitor per hour</span><input name="lim_orders_per_hour" type="number" min="0" value="{{if .D.Cfg.Limits.OrdersPerHour}}{{.D.Cfg.Limits.OrdersPerHour}}{{end}}" placeholder="{{.D.Limits.OrdersPerHour}}"></label>
+      <label class="field"><span>Unpaid orders per email</span><input name="lim_open_per_email" type="number" min="0" value="{{if .D.Cfg.Limits.OpenPerEmail}}{{.D.Cfg.Limits.OpenPerEmail}}{{end}}" placeholder="{{.D.Limits.OpenPerEmail}}"></label>
+      <label class="field"><span>Unpaid orders per visitor</span><input name="lim_open_per_visitor" type="number" min="0" value="{{if .D.Cfg.Limits.OpenPerVisitor}}{{.D.Cfg.Limits.OpenPerVisitor}}{{end}}" placeholder="{{.D.Limits.OpenPerVisitor}}"></label>
+      <label class="field"><span>Unpaid orders in the whole shop</span><input name="lim_open_total" type="number" min="0" value="{{if .D.Cfg.Limits.OpenTotal}}{{.D.Cfg.Limits.OpenTotal}}{{end}}" placeholder="{{.D.Limits.OpenTotal}}"></label>
+      <label class="field"><span>Hold stock for online payments (minutes)</span><input name="lim_hold_minutes" type="number" min="0" value="{{if .D.Cfg.Limits.HoldMinutes}}{{.D.Cfg.Limits.HoldMinutes}}{{end}}" placeholder="{{.D.Limits.HoldMinutes}}"><small class="muted">Card and mobile money orders not paid by then are cancelled.</small></label>
+      <label class="field"><span>Hold stock for pay-by-hand orders (hours)</span><input name="lim_offline_hold_hours" type="number" min="0" value="{{if .D.Cfg.Limits.OfflineHoldHours}}{{.D.Cfg.Limits.OfflineHoldHours}}{{end}}" placeholder="{{.D.Limits.OfflineHoldHours}}"><small class="muted">Bank transfer and cash orders.</small></label>
+    </div>
+  </section>
   <p><button class="btn btn--primary">Save shop settings</button></p>
 </form>
 

@@ -270,7 +270,7 @@ func (a *Admin) shopSettings(q *req) error {
 		kinds = append(kinds, k)
 	}
 	return a.render(q, "shop_settings", "Shop settings", "shopsettings", map[string]any{
-		"Cfg": cfg, "TaxPercent": strconv.FormatFloat(float64(cfg.TaxBP)/100, 'f', -1, 64), "Rates": rates,
+		"Cfg": cfg, "Limits": cfg.Limits.Effective(), "TaxPercent": strconv.FormatFloat(float64(cfg.TaxBP)/100, 'f', -1, 64), "Rates": rates,
 		"MailOn": q.site.Shop.Mailer != nil, "Emails": recent, "UserEmail": q.user.Email,
 		"Providers": provs, "Kinds": kinds, "Enabled": q.site.Store.Settings().ShopEnabled,
 		"SecretKey": q.site.Shop.Sealer != nil,
@@ -291,6 +291,25 @@ func (a *Admin) shopSettingsSave(q *req) error {
 			return errStatus(http.StatusBadRequest, "The tax rate is a percentage between 0 and 100.")
 		}
 		cfg.TaxBP = int(pc*100 + 0.5)
+	}
+	if old, err := q.site.Shop.Config(q.ctx); err == nil {
+		cfg.Limits = old.Limits // keep what this form does not show
+	}
+	if q.r.Form.Has("lim_orders_per_hour") {
+		for k, dst := range map[string]*int{"lim_orders_per_hour": &cfg.Limits.OrdersPerHour, "lim_open_per_email": &cfg.Limits.OpenPerEmail,
+			"lim_open_per_visitor": &cfg.Limits.OpenPerVisitor, "lim_open_total": &cfg.Limits.OpenTotal, "lim_hold_minutes": &cfg.Limits.HoldMinutes,
+			"lim_offline_hold_hours": &cfg.Limits.OfflineHoldHours} {
+			v := strings.TrimSpace(f(k))
+			if v == "" {
+				*dst = 0
+				continue
+			}
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				return errStatus(http.StatusBadRequest, "The order limits are whole numbers (leave blank for the default).")
+			}
+			*dst = n
+		}
 	}
 	form := q.r.Form
 	for i, name := range form["rname"] {

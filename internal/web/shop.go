@@ -445,6 +445,7 @@ func (s *Server) shopCheckout(w http.ResponseWriter, r *http.Request) {
 	}
 	var form CheckoutForm
 	var errs []string
+	var limited *shop.ErrLimit
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
 	case http.MethodPost:
@@ -468,11 +469,14 @@ func (s *Server) shopCheckout(w http.ResponseWriter, r *http.Request) {
 			City: f("city", 100), Region: f("region", 100), Postcode: f("postcode", 20), Country: strings.ToUpper(f("country", 2)),
 			Note: f("note", 1000), Provider: f("provider", 40)}
 		if r.PostFormValue("action") == "place" {
-			if redirectTo, problems := s.placeOrder(w, r, st, base, lines, form); redirectTo != "" {
+			if redirectTo, problems, limit := s.placeOrder(w, r, st, base, lines, form); redirectTo != "" {
 				http.Redirect(w, r, redirectTo, http.StatusSeeOther)
 				return
 			} else if len(problems) > 0 {
 				errs = problems
+				if limit != nil {
+					limited = limit
+				}
 			}
 		}
 	default:
@@ -488,6 +492,10 @@ func (s *Server) shopCheckout(w http.ResponseWriter, r *http.Request) {
 	status := http.StatusOK
 	if len(errs) > 0 {
 		status = http.StatusUnprocessableEntity
+	}
+	if limited != nil {
+		status = http.StatusTooManyRequests
+		w.Header().Set("Retry-After", strconv.Itoa(int(limited.RetryAfter.Seconds())))
 	}
 	s.shopRender(w, r, st, base, "checkout", "Checkout", &ShopView{Currency: cp.Cart.Total[:3], Checkout: cp}, status)
 }
@@ -528,7 +536,7 @@ func (s *Server) checkoutPage(ctx context.Context, st *tenant.Site, lines []shop
 
 // placeOrder creates the order and starts its payment. It returns where to
 // send the customer, or the problems to show.
-func (s *Server) placeOrder(w http.ResponseWriter, r *http.Request, st *tenant.Site, base string, lines []shop.CartLine, f CheckoutForm) (string, []string) {
+func (s *Server) placeOrder(w http.ResponseWriter, r *http.Request, st *tenant.Site, base string, lines []shop.CartLine, f CheckoutForm) (string, []string, *shop.ErrLimit) {
 	ctx := r.Context()
 	var problems []string
 	if !strings.Contains(f.Email, "@") || strings.ContainsAny(f.Email, " \r\n") {
@@ -541,19 +549,22 @@ func (s *Server) placeOrder(w http.ResponseWriter, r *http.Request, st *tenant.S
 		problems = append(problems, "Please choose how you want to pay.")
 	}
 	if len(problems) > 0 {
-		return "", problems
+		return "", problems, nil
 	}
-	o, err := st.Shop.PlaceOrder(ctx, lines, shop.Checkout{Email: f.Email, Name: f.Name, Phone: f.Phone, Note: f.Note,
+	o, err := st.Shop.PlaceOrder(ctx, lines, shop.Checkout{Client: ipHash(st.Name, ClientIP(r)), Email: f.Email, Name: f.Name, Phone: f.Phone, Note: f.Note,
 		Address: shop.Address{Name: f.Name, Line1: f.Line1, Line2: f.Line2, City: f.City, Region: f.Region, Postcode: f.Postcode, Country: f.Country, Phone: f.Phone}})
 	var ce *shop.ErrCart
+	var le *shop.ErrLimit
 	switch {
+	case errors.As(err, &le):
+		return "", []string{le.Message}, le
 	case errors.As(err, &ce):
-		return "", ce.Messages
+		return "", ce.Messages, nil
 	case errors.Is(err, shop.ErrInvalid):
-		return "", []string{strings.TrimPrefix(err.Error(), "shop: invalid: ")}
+		return "", []string{strings.TrimPrefix(err.Error(), "shop: invalid: ")}, nil
 	case err != nil:
 		s.log().Error("placing order", "site", st.Name, "err", err)
-		return "", []string{"Something went wrong placing your order. Please try again."}
+		return "", []string{"Something went wrong placing your order. Please try again."}, nil
 	}
 	pay, err := st.Shop.StartPayment(ctx, o.ID, f.Provider, shop.Links{Base: base})
 	if err != nil {
@@ -561,15 +572,15 @@ func (s *Server) placeOrder(w http.ResponseWriter, r *http.Request, st *tenant.S
 		st.Shop.Cancel(ctx, o.ID, "system", "payment could not be started")
 		s.log().Warn("starting payment", "site", st.Name, "provider", f.Provider, "err", err)
 		if errors.Is(err, shop.ErrInvalid) {
-			return "", []string{strings.TrimPrefix(err.Error(), "shop: invalid: ")}
+			return "", []string{strings.TrimPrefix(err.Error(), "shop: invalid: ")}, nil
 		}
-		return "", []string{"We could not start that payment method. Please try another."}
+		return "", []string{"We could not start that payment method. Please try another."}, nil
 	}
 	s.writeCart(w, base, nil)
 	if pay.RedirectURL != "" {
-		return pay.RedirectURL, nil
+		return pay.RedirectURL, nil, nil
 	}
-	return "/order/" + o.Token + "/", nil
+	return "/order/" + o.Token + "/", nil, nil
 }
 
 // ---- order page ----

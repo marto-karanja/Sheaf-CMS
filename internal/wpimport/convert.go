@@ -27,7 +27,7 @@ type faqPair struct {
 
 // convertPost converts post_content to a document.
 func (c *converter) convertPost(src string) *converted {
-	src = c.preShortcodes(src)
+	src = c.preShortcodes(c.stripLeadingNote(src))
 	var blocks []*content.Block
 	if hasBlocks(src) {
 		for _, b := range parseBlocks(src) {
@@ -36,6 +36,7 @@ func (c *converter) convertPost(src string) *converted {
 	} else {
 		blocks = c.convertHTML(src)
 	}
+	blocks = c.dropPluginShortcodes(blocks)
 	out := &converted{Unknown: c.unknown, Header: c.header}
 	blocks = c.applyJSONLD(blocks, out)
 	out.Doc = content.NewDoc(blocks...)
@@ -192,18 +193,25 @@ func (c *converter) gutenberg(b *gbBlock, depth int) []*content.Block {
 // left it stays an html block.
 func (c *converter) coreHTML(src string) []*content.Block {
 	var keep strings.Builder
+	var sections []*content.Block
 	for _, n := range parseFragment(src) {
 		if n.Type == html.ElementNode && n.Data == "script" && strings.EqualFold(attrOf(n, "type"), "application/ld+json") {
 			c.script(n)
 			continue
 		}
+		if n.Type == html.ElementNode && n.Data == "form" {
+			if sec := c.contactFormSection(n); sec != nil {
+				sections = append(sections, sec)
+				continue
+			}
+		}
 		renderNode(&keep, n)
 	}
 	rest := strings.TrimSpace(keep.String())
 	if rest == "" {
-		return nil
+		return sections
 	}
-	return []*content.Block{c.htmlBlock(rest, "wp:html")}
+	return append(sections, c.htmlBlock(rest, "wp:html"))
 }
 
 // fullHTML is a block's markup with its children's markup in place.

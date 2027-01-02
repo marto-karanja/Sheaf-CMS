@@ -24,7 +24,7 @@ var Marks = []string{"bold", "italic", "underline", "strike", "code", "highlight
 
 // CoreSections is the standard section library. Themes choose which of these
 // they render specially; the rest fall back to the "content" rendering.
-var CoreSections = []string{"hero", "feature-grid", "cta", "faq", "pricing", "testimonials", "comparison-table", "logo-strip", "stats", "content", "tool"}
+var CoreSections = []string{"hero", "feature-grid", "cta", "faq", "pricing", "testimonials", "comparison-table", "logo-strip", "stats", "content", "tool", "contact"}
 
 const inlineSchema = `{"type":"object","additionalProperties":false,"properties":{
   "text":{"type":"string","maxLength":20000},

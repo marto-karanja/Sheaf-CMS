@@ -45,6 +45,7 @@
     <a href="{{.Base}}/shop/categories" {{if eq .Nav "categories"}}aria-current="page"{{end}}>Categories</a>
     {{end}}{{end}}
     {{- if .Can "moderate"}}<a href="{{.Base}}/comments" {{if eq .Nav "comments"}}aria-current="page"{{end}}>Comments</a>{{end}}
+    {{- if .Can "moderate"}}<a href="{{.Base}}/messages" {{if eq .Nav "messages"}}aria-current="page"{{end}}>Messages</a>{{end}}
     {{- if .Can "read"}}<a href="{{.Base}}/terms" {{if eq .Nav "terms"}}aria-current="page"{{end}}>Categories &amp; tags</a>{{end}}
     {{- if .Can "structure"}}
     <a href="{{.Base}}/menus" {{if eq .Nav "menus"}}aria-current="page"{{end}}>Menus</a>

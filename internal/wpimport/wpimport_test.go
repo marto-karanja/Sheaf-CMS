@@ -184,14 +184,14 @@ still one
 
 Paragraph two</p><iframe src="https://www.youtube.com/embed/abc123"></iframe>`)
 	got := strings.Join(types(out.Doc.Blocks), " ")
-	if got != "paragraph html paragraph embed" {
+	if got != "html paragraph embed" {
 		t.Fatalf("types = %s", got)
 	}
 	notes := strings.Join(out.Notes, "|")
 	if !strings.Contains(notes, "[prostandings]") || !strings.Contains(notes, "<details>") {
 		t.Fatalf("notes = %v", out.Notes)
 	}
-	if u := out.Doc.Blocks[3].Props["url"]; u != "https://www.youtube.com/watch?v=abc123" {
+	if u := out.Doc.Blocks[2].Props["url"]; u != "https://www.youtube.com/watch?v=abc123" {
 		t.Fatalf("embed url = %v", u)
 	}
 }

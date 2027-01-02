@@ -432,6 +432,43 @@
           }
         }
       }
+    },
+    "contact": {
+      "description": "A contact form. Messages are stored and shown in the admin under Messages. Fields: name, email, an optional topic list, message.",
+      "variants": [
+        "stacked"
+      ],
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "intro": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "subjects": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "button": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "success": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      }
     }
   },
   "options": {

@@ -1,0 +1,34 @@
+{{define "content"}}
+{{- $q := .D.Query}}
+<h1>Messages</h1>
+<p class="muted small">Sent through the contact form on your site. Reply from your own mail program; messages are kept here whether or not anyone is notified.</p>
+<nav class="tabs" aria-label="Status">
+  {{- range (list "new" "read" "spam" "all")}}
+  <a href="?status={{.}}" {{if eq $.D.Status .}}aria-current="page"{{end}}>{{.}}{{with index $.D.Counts .}} <span class="muted">{{.}}</span>{{end}}</a>
+  {{- end}}
+</nav>
+<form id="mbulk" method="post" action="{{.Base}}/messages/action" class="bulk">
+  {{template "csrf" .}}<input type="hidden" name="return" value="{{qs $q ""}}">
+  <button class="btn btn--small" name="action" value="read">Mark read</button>
+  <button class="btn btn--small btn--ghost" name="action" value="new">Mark new</button>
+  <button class="btn btn--small btn--ghost" name="action" value="spam">Spam</button>
+  <button class="btn btn--small btn--ghost" name="action" value="delete" onclick="return confirm('Delete the selected messages for good?')">Delete</button>
+  <label class="check small"><input type="checkbox" data-select-all="ids"> Select all</label>
+  <span class="muted small">{{.D.Total}} messages</span>
+</form>
+<ul class="comment-queue">
+  {{- range .D.List}}
+  <li class="cq cq--{{.Status}}">
+    <label class="check"><input type="checkbox" name="ids" value="{{.ID}}" form="mbulk" aria-label="Select message {{.ID}}"></label>
+    <div class="cq__body">
+      <div class="small"><strong>{{.Name}}</strong> <a href="mailto:{{.Email}}">{{.Email}}</a>
+        · <span class="muted">{{ago .CreatedAt}}</span>{{with .Subject}} · {{.}}{{end}}{{with .Page}} · <span class="muted">from {{.}}</span>{{end}}
+        {{template "status" .Status}}</div>
+      <p class="pre">{{.Body}}</p>
+    </div>
+  </li>
+  {{- end}}
+</ul>
+{{- if not .D.List}}<p class="muted">No {{.D.Status}} messages.</p>{{end}}
+{{template "pager" (dict "Page" .D.Page "Pages" .D.Pages "Query" (qs $q "page"))}}
+{{end}}

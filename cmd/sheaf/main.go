@@ -161,6 +161,7 @@ func cmdServe(reg *tenant.Registry, args []string) error {
 	}
 	srv.Admin = adm
 	srv.OnComment = adm.CommentHook
+	srv.OnContact = adm.ContactHook
 	if srv.PreviewKey, err = adm.Auth.ServerKey(context.Background(), "preview"); err != nil {
 		return err
 	}

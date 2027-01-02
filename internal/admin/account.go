@@ -67,6 +67,9 @@ func (a *Admin) routes() {
 	s("GET /admin/s/{site}/comments/export", auth.CapModerate, a.commentsExport)
 	s("POST /admin/s/{site}/comments/erase", auth.CapModerate, a.commentsErase)
 
+	s("GET /admin/s/{site}/messages", auth.CapModerate, a.messages)
+	s("POST /admin/s/{site}/messages/action", auth.CapModerate, a.messagesAction)
+
 	s("GET /admin/s/{site}/terms", auth.CapRead, a.terms)
 	s("POST /admin/s/{site}/terms", auth.CapStructure, a.termSave)
 	s("POST /admin/s/{site}/terms/merge", auth.CapStructure, a.termMerge)

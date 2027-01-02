@@ -35,6 +35,8 @@ type Server struct {
 	Admin http.Handler
 	// OnComment is called after a visitor comment is stored (notifications).
 	OnComment func(st *tenant.Site, c *site.Comment)
+	// OnContact is called after a contact form message is stored.
+	OnContact func(st *tenant.Site, m *site.ContactMessage)
 	// API serves /api/ and /mcp on every site host (nil: no agent API).
 	API http.Handler
 	// PreviewKey signs preview links (empty: previews are refused).
@@ -65,6 +67,7 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("/mcp", s.API)
 	}
 	mux.HandleFunc("POST "+CommentPath, s.postComment)
+	mux.HandleFunc("POST "+ContactPath, s.postContact)
 	mux.HandleFunc(shop.NotifyPath+"{provider}", s.shopNotify)
 	mux.HandleFunc("POST /_shop/cart/add", s.cartAdd)
 	mux.HandleFunc("POST /_shop/cart/update", s.cartUpdate)

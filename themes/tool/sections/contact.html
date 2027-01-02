@@ -1,0 +1,27 @@
+<section class="contact" id="{{.ID}}">
+  {{- with .Data.title}}
+  <h2>{{.}}</h2>
+  {{- end}}
+  {{- with .Data.intro}}
+  <p>{{.}}</p>
+  {{- end}}
+  {{.Inner}}
+  <p class="contact__sent" id="sent" role="status">{{if .Data.success}}{{.Data.success}}{{else}}Thank you. Your message has been sent and we will reply by email.{{end}}</p>
+  <form class="contact__form" method="post" action="/_contact" aria-label="Contact form">
+    <label>Your name <input type="text" name="name" required maxlength="80" autocomplete="name"></label>
+    <label>Email address <input type="email" name="email" required maxlength="254" autocomplete="email"></label>
+    {{- if .Data.subjects}}
+    <label>Subject
+      <select name="subject" required>
+        <option value="" disabled selected>Select a topic…</option>
+        {{- range .Data.subjects}}
+        <option value="{{.}}">{{.}}</option>
+        {{- end}}
+      </select>
+    </label>
+    {{- end}}
+    <label>Message <textarea name="message" required rows="6" maxlength="5000"></textarea></label>
+    <p class="contact__trap" aria-hidden="true"><label>Leave this empty <input type="text" name="website2" tabindex="-1" autocomplete="off"></label></p>
+    <button class="btn btn--primary" type="submit">{{if .Data.button}}{{.Data.button}}{{else}}Send message{{end}}</button>
+  </form>
+</section>

@@ -59,6 +59,7 @@ func setup(t *testing.T) *env {
 	}
 	srv.Admin = adm
 	srv.OnComment = adm.CommentHook
+	srv.OnContact = adm.ContactHook
 	return &env{t: t, reg: reg, st: st, adm: adm, h: srv.Handler()}
 }
 

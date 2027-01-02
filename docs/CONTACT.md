@@ -47,3 +47,19 @@ The importer also removes two things that would otherwise show on the page:
 an editor's note comment at the top of a page (including one that mentions a
 block marker and so ends early), and a paragraph that holds only a plugin
 shortcode such as `[prostandings]`. Both are listed in the import report.
+
+## Adding the form to an imported page
+
+The billtoolbox.com contact page had its form outside the page content, so the
+import has no form to convert. Add one with an ops file, for example
+[examples/billtoolbox-contact-ops.json](examples/billtoolbox-contact-ops.json):
+
+```
+sheaf entry get billtoolbox contact --format json     # note the entry id, its version, and a block id
+sheaf entry apply billtoolbox ENTRY_ID --base VERSION --ops billtoolbox-contact-ops.json
+```
+
+Block ids are made up during each import, so before applying, change the
+`after` value in the file to the id of the block the form should follow (in the
+example, the paragraph holding the email address). Leave `after` out to put the
+form at the end of the page.
